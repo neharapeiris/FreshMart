@@ -1,0 +1,8 @@
+target/
+*.db
+*.db-shm
+*.db-wal
+.idea/
+.vscode/settings.json
+*.log
+.DS_Store
