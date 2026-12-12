@@ -43,6 +43,11 @@ public final class K2703107ProductCatalogue {
         return productRepository.searchById(query);
     }
 
+    /** Searches product names and IDs with a case-insensitive partial match. */
+    public List<K2703107Product> search(String query) throws SQLException {
+        return productRepository.search(query);
+    }
+
     /**
      * Checks a product's stock before a future order builder accepts it.
      * This checks eligibility only; it does not create or reserve an order.

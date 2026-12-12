@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f4">
+    <meta name="description" content="FreshMart grocery delivery management dashboard">
+    <title>Dashboard · FreshMart</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/app.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="app-shell">
+        <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+            <a class="brand" href="#dashboard" data-view="dashboard" aria-label="FreshMart dashboard">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="13" fill="currentColor"/><path d="M20.4 29.1c-5.4-1-8.4-4.7-8.4-9.5 0-3.7 2.1-6.7 5.7-8.4-.1 3.4 1.1 5.4 3.1 6.5-.2-3.9 2-7 5.5-8.3 0 4.4 2.8 6.7 2.8 11.4 0 4.6-3.4 8.2-8.7 8.3Z" fill="#fff"/><path d="M15 25.8c2.4-3.2 5.3-5.5 9.4-7.2" stroke="#27A66A" stroke-width="1.8" stroke-linecap="round"/></svg>
+                </span>
+                <span class="brand-copy"><strong>FreshMart</strong><small>Grocery delivery</small></span>
+            </a>
+
+            <div class="nav-label">Workspace</div>
+            <nav class="side-nav" aria-label="Workspace">
+                <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-current="page">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+                    <span>Dashboard</span>
+                </a>
+                <a class="nav-link" href="#products" data-view="products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"/><path d="m4.5 8.8 7.5 4.3 7.5-4.3M12 13v8.5M8 6.2l8 4.6"/></svg><span>Products</span></a>
+                <a class="nav-link" href="#customers" data-view="customers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7" r="4"/><path d="M17 11a4 4 0 0 0 0-8M21 20v-1.5a4 4 0 0 0-3-3.87"/></svg><span>Customers</span></a>
+                <a class="nav-link" href="#orders" data-view="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg><span>Orders</span></a>
+                <a class="nav-link" href="#inventory" data-view="inventory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/><path d="M8 5.3 16 10"/></svg><span>Inventory</span></a>
+                <a class="nav-link" href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg><span>Notifications</span><span class="nav-dot" aria-hidden="true"></span></a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <div class="nav-label">Manage</div>
+                <a class="nav-link" href="#settings" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1.5 2.6-1.4-.5a2 2 0 0 0-2.1.8l-.7 1.2h-3l-.4-1.4a2 2 0 0 0-1.8-1.4l-1.5.2-1.5-2.6 1-1a2 2 0 0 0 0-2.2l-1-1 1.5-2.6 1.5.2a2 2 0 0 0 1.8-1.4l.4-1.4h3l.7 1.2a2 2 0 0 0 2.1.8l1.4-.5 1.5 2.6-1.1.9a2 2 0 0 0-.1 2.3Z" transform="translate(-1 -1)"/></svg><span>Settings</span></a>
+                <div class="sidebar-note"><span class="note-icon" aria-hidden="true">✦</span><div><strong>Fresh ideas, fresh food.</strong><p>Your store workspace in one place.</p></div></div>
+                <div class="sidebar-footer">FreshMart <span>·</span> Local workspace</div>
+            </div>
+        </aside>
+
+        <div class="sidebar-scrim" data-close-sidebar></div>
+        <div class="main-column">
+            <header class="topbar">
+                <button class="icon-button menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar" data-menu-toggle>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+                <div class="mobile-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="13" fill="currentColor"/><path d="M20.4 29.1c-5.4-1-8.4-4.7-8.4-9.5 0-3.7 2.1-6.7 5.7-8.4-.1 3.4 1.1 5.4 3.1 6.5-.2-3.9 2-7 5.5-8.3 0 4.4 2.8 6.7 2.8 11.4 0 4.6-3.4 8.2-8.7 8.3Z" fill="#fff"/></svg></span><strong>FreshMart</strong></div>
+                <div class="topbar-spacer"></div>
+                <form class="top-search" role="search" data-search-form>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                    <label class="visually-hidden" for="global-search">Search FreshMart</label>
+                    <input id="global-search" name="q" type="search" placeholder="Search FreshMart" autocomplete="off">
+                    <kbd aria-hidden="true">Ctrl K</kbd>
+                </form>
+                <div class="topbar-actions">
+                    <div class="notification-wrap">
+                        <button class="icon-button notification-button" type="button" aria-label="Show notifications" aria-expanded="false" aria-controls="notification-popover" data-notification-toggle>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+                            <span class="notification-indicator" aria-hidden="true"></span>
+                        </button>
+                        <div class="notification-popover" id="notification-popover" hidden>
+                            <div class="popover-heading"><strong>Notifications</strong><span class="quiet-label">In-app</span></div>
+                            <div class="popover-empty"><span class="empty-icon small" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></span><p>Notifications are not available yet.</p><small>They will appear here when the notification API is connected.</small></div>
+                        </div>
+                    </div>
+                    <span class="topbar-divider" aria-hidden="true"></span>
+                    <button class="profile-button" type="button" aria-label="Administrator profile">
+                        <span class="avatar" aria-hidden="true">AD</span>
+                        <span class="profile-copy"><strong>Administrator</strong><small>Store admin</small></span>
+                        <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+                    </button>
+                </div>
+            </header>
+
+            <main id="main-content" class="main-content">
+                <div class="page-heading-row">
+                    <div>
+                        <div class="eyebrow"><span class="eyebrow-line"></span> YOUR STORE AT A GLANCE</div>
+                        <h1 id="page-title">Dashboard</h1>
+                        <p class="page-description" id="page-description">A clear view of your grocery delivery operations.</p>
+                    </div>
+                    <div class="health-pill is-checking" id="health-status" role="status" aria-live="polite">
+                        <span class="health-dot" aria-hidden="true"></span><span data-health-text>Checking backend</span>
+                    </div>
+                </div>
+
+                <section class="dashboard-view" data-page="dashboard" aria-labelledby="overview-title">
+                    <div class="section-heading stats-heading"><div><h2 id="overview-title">Overview</h2><p>Live store metrics will appear when the dashboard API is available.</p></div><span class="data-source-label"><span class="source-dot"></span> Health check only</span></div>
+
+                    <div class="stats-grid">
+                        <article class="stat-card">
+                            <div class="stat-top"><span class="stat-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"/><path d="m4.5 8.8 7.5 4.3 7.5-4.3M12 13v8.5"/></svg></span><span class="stat-context">Catalogue</span></div>
+                            <p class="stat-label">Total products</p><div class="stat-value pending">—</div><p class="stat-footnote">Product data API not connected</p>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-top"><span class="stat-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7" r="4"/><path d="M17 11a4 4 0 0 0 0-8M21 20v-1.5a4 4 0 0 0-3-3.87"/></svg></span><span class="stat-context">People</span></div>
+                            <p class="stat-label">Total customers</p><div class="stat-value pending">—</div><p class="stat-footnote">Customer data API not connected</p>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-top"><span class="stat-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg></span><span class="stat-context">Fulfilment</span></div>
+                            <p class="stat-label">Total orders</p><div class="stat-value pending">—</div><p class="stat-footnote">Order data API not connected</p>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-top"><span class="stat-icon rose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20H2L12 3.5Z"/><path d="M12 9v5M12 17.3v.1"/></svg></span><span class="stat-context">Stock health</span></div>
+                            <p class="stat-label">Out of stock</p><div class="stat-value pending">—</div><p class="stat-footnote">Inventory data API not connected</p>
+                        </article>
+                    </div>
+
+                    <div class="content-grid">
+                        <section class="panel recent-panel" aria-labelledby="recent-orders-title">
+                            <div class="panel-header"><div><h2 id="recent-orders-title">Recent orders</h2><p>Latest activity across your store</p></div><span class="panel-count">No data</span></div>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Amount</th></tr></thead>
+                                    <tbody><tr><td colspan="5"><div class="empty-state table-empty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg></span><strong>No order data to display</strong><p>Order records will appear when an orders API is available.</p></div></td></tr></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <section class="panel categories-panel" aria-labelledby="categories-title">
+                            <div class="panel-header"><div><h2 id="categories-title">Product categories</h2><p>FreshMart catalogue groups</p></div><span class="panel-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.2 7.5-4.2M12 12v9"/></svg></span></div>
+                            <ul class="category-list">
+                                <li><span class="category-symbol veg" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20c-5.5 0-8-3.4-8-7 0-3.1 2.1-5.4 5.2-6.3-.1 2.3.8 3.5 2.4 4.3-.1-2.8 1.5-5 4-6 0 3.1 2.2 4.8 2.2 8.1 0 3.8-2.3 6.9-5.8 6.9Z"/><path d="M9 17c1-2 2.3-3.4 4.6-4.8"/></svg></span><span class="category-name">Vegetables</span><span class="category-meta">Products unavailable</span></li>
+                                <li><span class="category-symbol fruit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8c-4.7-2.5-8 1-7 6 1 4.7 3.8 7 7 5.4 3.2 1.6 6-.7 7-5.4 1-5-2.3-8.5-7-6Z"/><path d="M12 8c-.4-2.8.5-4.7 3.3-5.5M12 8c-.3-2.1-1.5-3.3-3.7-3.5"/></svg></span><span class="category-name">Fruits</span><span class="category-meta">Products unavailable</span></li>
+                                <li><span class="category-symbol dairy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10l2 4v12H5V8l2-4Z"/><path d="M7 4v4h12M5.5 12h13"/></svg></span><span class="category-name">Dairy</span><span class="category-meta">Products unavailable</span></li>
+                                <li><span class="category-symbol home" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 10 8-6 8 6v10H4V10Z"/><path d="M9 20v-6h6v6M8 10h.01M12 10h.01M16 10h.01"/></svg></span><span class="category-name">Household essentials</span><span class="category-meta">Products unavailable</span></li>
+                            </ul>
+                            <p class="category-footnote"><span class="info-icon" aria-hidden="true">i</span> Categories are shown without product counts until catalogue data is connected.</p>
+                        </section>
+                    </div>
+
+                    <section class="panel inventory-panel" aria-labelledby="inventory-title">
+                        <div class="panel-header"><div><h2 id="inventory-title">Inventory overview</h2><p>Stock availability across your catalogue</p></div><span class="inventory-unavailable"><span class="status-dot muted"></span> Awaiting inventory data</span></div>
+                        <div class="inventory-empty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.2 7.5-4.2M12 12v9"/></svg></span><div><strong>Inventory data is not connected yet</strong><p>This dashboard will show stock levels when an inventory API is available.</p></div></div>
+                    </section>
+                    <footer class="page-footer"><span>FreshMart Grocery Delivery System</span><span>Local workspace <i class="footer-dot" aria-hidden="true"></i></span></footer>
+                </section>
+
+                <section class="products-view" data-page="products" aria-labelledby="products-title" hidden>
+                    <div class="products-heading">
+                        <div><h2 id="products-title">Product catalogue</h2><p>Manage product details and stock availability.</p></div>
+                        <button class="primary-button" type="button" data-add-product>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            Add product
+                        </button>
+                    </div>
+                    <section class="panel products-panel" aria-label="Product catalogue">
+                        <div class="product-toolbar">
+                            <form class="product-search" role="search" data-product-search>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                                <label class="visually-hidden" for="product-search-input">Search products by name or ID</label>
+                                <input id="product-search-input" type="search" placeholder="Search by name or product ID" autocomplete="off">
+                            </form>
+                            <label class="filter-select"><span class="visually-hidden">Filter by category</span>
+                                <select id="product-category-filter" aria-label="Filter products by category">
+                                    <option value="">All categories</option>
+                                    <option value="VEGETABLES">Vegetables</option>
+                                    <option value="FRUITS">Fruits</option>
+                                    <option value="DAIRY">Dairy</option>
+                                    <option value="HOUSEHOLD_ESSENTIALS">Household Essentials</option>
+                                </select>
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+                            </label>
+                            <button class="icon-button refresh-button" type="button" aria-label="Refresh products" title="Refresh products" data-refresh-products>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
+                            </button>
+                        </div>
+                        <div class="product-feedback" id="product-feedback" role="status" aria-live="polite" hidden></div>
+                        <div class="product-table-wrap">
+                            <table class="product-table">
+                                <thead><tr><th scope="col">Product</th><th scope="col">Category</th><th scope="col">Unit price</th><th scope="col">Stock quantity</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                                <tbody id="product-table-body"></tbody>
+                            </table>
+                        </div>
+                        <div class="product-table-footer"><span id="product-result-count">Products are loaded from the catalogue API.</span><span class="api-source"><span class="source-dot"></span> Live catalogue</span></div>
+                    </section>
+                </section>
+
+                <section class="section-placeholder panel" data-page="placeholder" aria-labelledby="placeholder-title" hidden>
+                    <div class="placeholder-art" aria-hidden="true"><span class="empty-icon large"><svg viewBox="0 0 24 24"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.2 7.5-4.2M12 12v9"/></svg></span></div>
+                    <h2 id="placeholder-title">This section is not connected yet</h2>
+                    <p id="placeholder-description">The backend currently provides a health check only. No store records are being displayed.</p>
+                    <a class="back-link" href="#dashboard" data-view="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6M8 12h12"/></svg> Back to dashboard</a>
+                </section>
+            </main>
+        </div>
+    </div>
+    <dialog class="product-dialog" id="product-dialog" aria-labelledby="product-dialog-title">
+        <form class="dialog-card" id="product-form" novalidate>
+            <div class="dialog-header"><div><span class="dialog-kicker">PRODUCT CATALOGUE</span><h2 id="product-dialog-title">Add product</h2><p id="product-dialog-description">Enter the product details and current stock.</p></div><button class="dialog-close" type="button" aria-label="Close dialog" data-close-product-dialog><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+            <div class="form-grid">
+                <label class="form-field" id="product-id-field"><span>Product ID <i>*</i></span><input id="product-id" name="productId" type="text" maxlength="100" required autocomplete="off" placeholder="e.g. FM-001"><small>A unique ID for this catalogue item.</small></label>
+                <label class="form-field"><span>Product name <i>*</i></span><input id="product-name" name="productName" type="text" maxlength="200" required autocomplete="off" placeholder="Enter product name"></label>
+                <label class="form-field"><span>Category <i>*</i></span><select id="product-category" name="category" required><option value="">Select a category</option><option value="VEGETABLES">Vegetables</option><option value="FRUITS">Fruits</option><option value="DAIRY">Dairy</option><option value="HOUSEHOLD_ESSENTIALS">Household Essentials</option></select></label>
+                <label class="form-field"><span>Unit price (LKR) <i>*</i></span><div class="input-prefix"><span>LKR</span><input id="product-price" name="unitPrice" type="number" min="0.01" step="0.01" required placeholder="0.00"></div></label>
+                <label class="form-field"><span>Stock quantity <i>*</i></span><input id="product-quantity" name="stockQuantity" type="number" min="0" step="1" required placeholder="0"></label>
+                <label class="form-field"><span>Stock status <i>*</i></span><select id="product-status" name="stockStatus" required><option value="IN_STOCK">In stock</option><option value="LOW_STOCK">Low stock</option><option value="OUT_OF_STOCK">Out of stock</option></select><small>No low-stock quantity threshold is assumed.</small></label>
+            </div>
+            <div class="form-error" id="product-form-error" role="alert" hidden></div>
+            <div class="dialog-actions"><button class="secondary-button" type="button" data-close-product-dialog>Cancel</button><button class="primary-button" type="submit" id="product-submit-button">Save product</button></div>
+        </form>
+    </dialog>
+
+    <dialog class="product-dialog stock-dialog" id="stock-dialog" aria-labelledby="stock-dialog-title">
+        <form class="dialog-card" id="stock-form" novalidate>
+            <div class="dialog-header"><div><span class="dialog-kicker">INVENTORY</span><h2 id="stock-dialog-title">Update stock</h2><p id="stock-product-label">Change the current stock details.</p></div><button class="dialog-close" type="button" aria-label="Close dialog" data-close-stock-dialog><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+            <label class="form-field"><span>Stock quantity <i>*</i></span><input id="stock-quantity" type="number" min="0" step="1" required></label>
+            <label class="form-field"><span>Stock status <i>*</i></span><select id="stock-status" required><option value="IN_STOCK">In stock</option><option value="LOW_STOCK">Low stock</option><option value="OUT_OF_STOCK">Out of stock</option></select><small>Zero quantity requires Out of stock. Positive quantity cannot use Out of stock.</small></label>
+            <div class="form-error" id="stock-form-error" role="alert" hidden></div>
+            <div class="dialog-actions"><button class="secondary-button" type="button" data-close-stock-dialog>Cancel</button><button class="primary-button" type="submit" id="stock-submit-button">Save stock</button></div>
+        </form>
+    </dialog>
+    <div class="toast-region" aria-live="polite" aria-atomic="true" data-toast></div>
+</body>
+</html>
