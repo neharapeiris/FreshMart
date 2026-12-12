@@ -5,6 +5,9 @@
     const pageDescription = document.querySelector("#page-description");
     const dashboardView = document.querySelector('[data-page="dashboard"]');
     const productsView = document.querySelector('[data-page="products"]');
+    const catalogueView = document.querySelector('[data-page="catalogue"]');
+    const customersView = document.querySelector('[data-page="customers"]');
+    const ordersView = document.querySelector('[data-page="orders"]');
     const placeholderView = document.querySelector('[data-page="placeholder"]');
     const placeholderTitle = document.querySelector("#placeholder-title");
     const placeholderDescription = document.querySelector("#placeholder-description");
@@ -26,13 +29,17 @@
             title: "Products",
             description: "Manage product details, pricing, and stock availability."
         },
+        catalogue: {
+            title: "Shop catalogue",
+            description: "Browse products and prepare a stock-aware shopping cart."
+        },
         customers: {
             title: "Customers",
-            description: "Customer records will appear when customer data is available."
+            description: "Register and maintain FreshMart customer accounts."
         },
         orders: {
             title: "Orders",
-            description: "Order activity will appear when order data is available."
+            description: "Review and update order status through the permitted lifecycle."
         },
         inventory: {
             title: "Inventory",
@@ -80,9 +87,16 @@
         pageDescription.textContent = view.description;
         dashboardView.hidden = viewName !== "dashboard";
         productsView.hidden = viewName !== "products";
-        placeholderView.hidden = viewName === "dashboard" || viewName === "products";
+        catalogueView.hidden = viewName !== "catalogue";
+        customersView.hidden = viewName !== "customers";
+        ordersView.hidden = viewName !== "orders";
+        placeholderView.hidden = viewName === "dashboard"
+            || viewName === "products" || viewName === "catalogue"
+            || viewName === "customers" || viewName === "orders";
 
-        if (viewName !== "dashboard" && viewName !== "products") {
+        if (viewName !== "dashboard" && viewName !== "products"
+                && viewName !== "catalogue" && viewName !== "customers"
+                && viewName !== "orders") {
             placeholderTitle.textContent = `${view.title} is not connected yet`;
             placeholderDescription.textContent =
                 "The backend currently provides a health check only. No store records are being displayed here.";
@@ -104,6 +118,9 @@
         closeSidebar();
         closeNotifications();
         if (viewName === "products") loadProducts();
+        if (viewName === "catalogue") loadCatalogue();
+        if (viewName === "customers") loadCustomers();
+        if (viewName === "orders") loadOrders();
     }
 
     navItems.forEach((item) => {
@@ -354,6 +371,10 @@
 
     function deleteIcon() {
         return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg>';
+    }
+
+    function historyIcon() {
+        return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5"/><path d="M4 4v4.5h4.5M12 7v5l3.5 2"/></svg>';
     }
 
     async function loadProducts() {
@@ -615,7 +636,957 @@
         productSearchTimer = window.setTimeout(loadProducts, 250);
     });
     categoryFilter.addEventListener("change", loadProducts);
+    document.querySelector("[data-clear-product-filters]").addEventListener("click", () => {
+        window.clearTimeout(productSearchTimer);
+        productSearchInput.value = "";
+        categoryFilter.value = "";
+        loadProducts();
+    });
     document.querySelector("[data-refresh-products]").addEventListener("click", loadProducts);
+
+    // Customer account management uses the customer API on the same Java server.
+    const customerTableBody = document.querySelector("#customer-table-body");
+    const customerFeedback = document.querySelector("#customer-feedback");
+    const customerResultCount = document.querySelector("#customer-result-count");
+    const customerSearchForm = document.querySelector("[data-customer-search]");
+    const customerSearchInput = document.querySelector("#customer-search-input");
+    const customerDialog = document.querySelector("#customer-dialog");
+    const customerForm = document.querySelector("#customer-form");
+    const customerFormError = document.querySelector("#customer-form-error");
+    const customers = new Map();
+    let customerLoadVersion = 0;
+    let customerSearchTimer;
+
+    function setCustomerFeedback(message, state = "info") {
+        customerFeedback.textContent = message;
+        customerFeedback.className = `product-feedback ${state}`;
+        customerFeedback.hidden = !message;
+    }
+
+    function customerEmptyRow(title, detail, state = "empty") {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 7;
+        const empty = document.createElement("div");
+        empty.className = `product-empty ${state}`;
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        const description = document.createElement("p");
+        description.textContent = detail;
+        empty.append(heading, description);
+        cell.append(empty);
+        row.append(cell);
+        return row;
+    }
+
+    function renderCustomer(customer) {
+        const row = document.createElement("tr");
+        row.dataset.customerId = String(customer.customerId);
+        row.append(
+            makeCell(String(customer.customerId), "customer-id-cell"),
+            makeCell(customer.nic),
+            makeCell(customer.fullName, "customer-name-cell"),
+            makeCell(customer.contactNumber),
+            makeCell(customer.email),
+            makeCell(customer.deliveryAddress, "customer-address-cell")
+        );
+        const actions = document.createElement("td");
+        actions.className = "product-actions-cell";
+        const actionGroup = document.createElement("div");
+        actionGroup.className = "row-actions";
+        actionGroup.append(
+            actionButton("Edit customer", "edit", String(customer.customerId), pencilIcon()),
+            actionButton("View order history", "history", String(customer.customerId), historyIcon()),
+            actionButton("Delete customer", "delete", String(customer.customerId), deleteIcon())
+        );
+        actions.append(actionGroup);
+        row.append(actions);
+        return row;
+    }
+
+    async function loadCustomers() {
+        const version = ++customerLoadVersion;
+        const search = customerSearchInput.value.trim();
+        const endpoint = search
+            ? `/api/customers?search=${encodeURIComponent(search)}`
+            : "/api/customers";
+        setCustomerFeedback("Loading customer accounts…", "loading");
+        customerResultCount.textContent = "Loading customers";
+        customerTableBody.replaceChildren(customerEmptyRow(
+            "Loading customers", "Fetching customer account data.", "loading"));
+        try {
+            const response = await productApi(endpoint);
+            if (version !== customerLoadVersion) return;
+            if (!Array.isArray(response)) {
+                throw new Error("The customer API returned an unexpected response.");
+            }
+            customers.clear();
+            response.forEach((customer) => customers.set(String(customer.customerId), customer));
+            customerTableBody.replaceChildren();
+            if (response.length === 0) {
+                const filtered = Boolean(search);
+                customerTableBody.append(customerEmptyRow(
+                    filtered ? "No matching customers" : "No customers have registered yet",
+                    filtered ? "Try another search term." : "Register a customer to begin building the account list."
+                ));
+            } else {
+                response.forEach((customer) => customerTableBody.append(renderCustomer(customer)));
+            }
+            customerResultCount.textContent = `${response.length} ${response.length === 1 ? "customer" : "customers"}`;
+            setCustomerFeedback("Customer accounts loaded.", "success");
+            window.setTimeout(() => {
+                if (customerFeedback.textContent === "Customer accounts loaded.") {
+                    customerFeedback.hidden = true;
+                }
+            }, 1800);
+        } catch (error) {
+            if (version !== customerLoadVersion) return;
+            customers.clear();
+            customerTableBody.replaceChildren(customerEmptyRow(
+                "Could not load customers", error.message, "error"));
+            customerResultCount.textContent = "Customer API unavailable";
+            setCustomerFeedback(error.message, "error");
+        }
+    }
+
+    function openCustomerDialog(customer = null) {
+        customerForm.reset();
+        customerFormError.textContent = "";
+        customerFormError.hidden = true;
+        customerForm.dataset.mode = customer ? "edit" : "create";
+        customerForm.dataset.customerId = customer ? String(customer.customerId) : "";
+        document.querySelector("#customer-dialog-title").textContent =
+            customer ? "Edit customer" : "Register customer";
+        document.querySelector("#customer-dialog-description").textContent = customer
+            ? "Update the selected customer’s account and delivery information."
+            : "Add the customer’s contact and delivery information.";
+        document.querySelector("#customer-submit-button").textContent =
+            customer ? "Save changes" : "Register customer";
+        if (customer) {
+            document.querySelector("#customer-nic").value = customer.nic;
+            document.querySelector("#customer-name").value = customer.fullName;
+            document.querySelector("#customer-contact").value = customer.contactNumber;
+            document.querySelector("#customer-email").value = customer.email;
+            document.querySelector("#customer-address").value = customer.deliveryAddress;
+        }
+        customerDialog.showModal();
+        document.querySelector("#customer-nic").focus();
+    }
+
+    document.querySelector("[data-add-customer]").addEventListener("click", () => openCustomerDialog());
+    document.querySelectorAll("[data-close-customer-dialog]").forEach((button) => {
+        button.addEventListener("click", () => customerDialog.close());
+    });
+    customerSearchForm.addEventListener("submit", (event) => event.preventDefault());
+    customerSearchInput.addEventListener("input", () => {
+        window.clearTimeout(customerSearchTimer);
+        customerSearchTimer = window.setTimeout(loadCustomers, 250);
+    });
+    document.querySelector("[data-clear-customer-search]").addEventListener("click", () => {
+        window.clearTimeout(customerSearchTimer);
+        customerSearchInput.value = "";
+        loadCustomers();
+    });
+    document.querySelector("[data-refresh-customers]").addEventListener("click", loadCustomers);
+
+    customerForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        customerFormError.textContent = "";
+        customerFormError.hidden = true;
+        if (!customerForm.reportValidity()) return;
+        const contact = document.querySelector("#customer-contact").value.trim();
+        const digitCount = (contact.match(/[0-9]/g) || []).length;
+        if (!/^\+?[0-9][0-9() -]*$/.test(contact) || digitCount < 7 || digitCount > 15) {
+            customerFormError.textContent = "Contact number must contain 7 to 15 digits and valid phone characters.";
+            customerFormError.hidden = false;
+            return;
+        }
+        const isEditing = customerForm.dataset.mode === "edit";
+        const payload = {
+            nic: document.querySelector("#customer-nic").value.trim(),
+            fullName: document.querySelector("#customer-name").value.trim(),
+            contactNumber: contact,
+            deliveryAddress: document.querySelector("#customer-address").value.trim(),
+            email: document.querySelector("#customer-email").value.trim()
+        };
+        const customerId = customerForm.dataset.customerId;
+        const button = document.querySelector("#customer-submit-button");
+        button.disabled = true;
+        button.textContent = "Saving…";
+        try {
+            await productApi(isEditing
+                ? `/api/customers/${encodeURIComponent(customerId)}`
+                : "/api/customers", {
+                    method: isEditing ? "PUT" : "POST",
+                    body: JSON.stringify(payload)
+                });
+            customerDialog.close();
+            showToast(isEditing ? "Customer updated." : "Customer registered.");
+            await loadCustomers();
+        } catch (error) {
+            customerFormError.textContent = error.message;
+            customerFormError.hidden = false;
+        } finally {
+            button.disabled = false;
+            button.textContent = isEditing ? "Save changes" : "Register customer";
+        }
+    });
+
+    customerTableBody.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-product-action]");
+        if (!button) return;
+        const customer = customers.get(button.dataset.productId);
+        if (!customer) return;
+        if (button.dataset.productAction === "history") {
+            openCustomerHistory(customer);
+            return;
+        }
+        if (button.dataset.productAction === "edit") {
+            openCustomerDialog(customer);
+            return;
+        }
+        if (button.dataset.productAction !== "delete") return;
+        const confirmed = window.confirm(
+            `Delete customer “${customer.fullName}” (ID ${customer.customerId})? Customers with existing orders cannot be deleted.`);
+        if (!confirmed) return;
+        button.disabled = true;
+        try {
+            await productApi(`/api/customers/${encodeURIComponent(customer.customerId)}`, {
+                method: "DELETE"
+            });
+            showToast("Customer deleted.");
+            await loadCustomers();
+        } catch (error) {
+            setCustomerFeedback(error.message, "error");
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    // Customer-facing browsing and cart preparation; this view never submits orders.
+    const catalogueGrid = document.querySelector("#catalogue-grid");
+    const catalogueFeedback = document.querySelector("#catalogue-feedback");
+    const catalogueSearchForm = document.querySelector("[data-catalogue-search]");
+    const catalogueSearchInput = document.querySelector("#catalogue-search-input");
+    const catalogueCategoryButtons = [...document.querySelectorAll("[data-catalogue-category]")];
+    const cartItems = document.querySelector("#cart-items");
+    const cartEmpty = document.querySelector("#cart-empty");
+    const cartItemCount = document.querySelector("#cart-item-count");
+    const cartSubtotal = document.querySelector("#cart-subtotal");
+    const openCheckoutButton = document.querySelector("#open-checkout-button");
+    const productDetailsDialog = document.querySelector("#product-details-dialog");
+    const catalogueProducts = new Map();
+    const shoppingCart = new window.K2703107Cart();
+    let catalogueCategory = "";
+    let catalogueLoadVersion = 0;
+    let catalogueSearchTimer;
+
+    function setCatalogueFeedback(message, state = "info") {
+        catalogueFeedback.textContent = message;
+        catalogueFeedback.className = `product-feedback ${state}`;
+        catalogueFeedback.hidden = !message;
+    }
+
+    function catalogueEmptyState(title, description, state = "empty") {
+        const empty = document.createElement("div");
+        empty.className = `product-empty ${state}`;
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        const detail = document.createElement("p");
+        detail.textContent = description;
+        empty.append(heading, detail);
+        return empty;
+    }
+
+    function productAvailable(product) {
+        return product.stockStatus === "IN_STOCK" && product.stockQuantity > 0;
+    }
+
+    function catalogueCard(product) {
+        const card = document.createElement("article");
+        card.className = `catalogue-card${productAvailable(product) ? "" : " is-unavailable"}`;
+        const placeholder = document.createElement("div");
+        placeholder.className = "catalogue-placeholder";
+        placeholder.setAttribute("aria-hidden", "true");
+        placeholder.innerHTML = '<svg viewBox="0 0 48 48"><path d="M9 17h30l2 25H7l2-25Z"/><path d="M17 18v-5a7 7 0 0 1 14 0v5M16 28h16M18 34h12"/></svg>';
+        const category = document.createElement("span");
+        category.className = "catalogue-category-label";
+        category.textContent = categoryNames[product.category] || product.category;
+        const stock = document.createElement("span");
+        stock.className = `stock-badge ${product.stockStatus.toLowerCase().replaceAll("_", "-")}`;
+        stock.textContent = productAvailable(product)
+            ? `In stock · ${product.stockQuantity} available`
+            : product.stockStatus === "OUT_OF_STOCK" || product.stockQuantity === 0
+                ? "Out of stock" : "Low stock · unavailable";
+        const title = document.createElement("h3");
+        title.textContent = product.productName;
+        const id = document.createElement("p");
+        id.className = "catalogue-product-id";
+        id.textContent = product.productId;
+        const price = document.createElement("strong");
+        price.className = "catalogue-price";
+        price.textContent = currencyFormatter.format(Number(product.unitPrice));
+        const actions = document.createElement("div");
+        actions.className = "catalogue-card-actions";
+        const details = document.createElement("button");
+        details.type = "button";
+        details.className = "secondary-button catalogue-details-button";
+        details.dataset.catalogueAction = "details";
+        details.dataset.productId = product.productId;
+        details.textContent = "Details";
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "primary-button catalogue-add-button";
+        add.dataset.catalogueAction = "add";
+        add.dataset.productId = product.productId;
+        const quantity = shoppingCart.get(product.productId)?.quantity || 0;
+        add.disabled = !productAvailable(product) || quantity >= product.stockQuantity;
+        add.textContent = !productAvailable(product) ? "Unavailable"
+            : quantity >= product.stockQuantity ? "Stock limit reached" : "Add to cart";
+        actions.append(details, add);
+        card.append(placeholder, category, stock, title, id, price, actions);
+        return card;
+    }
+
+    async function loadCatalogue() {
+        const version = ++catalogueLoadVersion;
+        const parameters = new URLSearchParams();
+        const search = catalogueSearchInput.value.trim();
+        if (catalogueCategory) parameters.set("category", catalogueCategory);
+        if (search) parameters.set("search", search);
+        const query = parameters.toString();
+        setCatalogueFeedback("Loading catalogue…", "loading");
+        catalogueGrid.replaceChildren(catalogueEmptyState(
+            "Loading products", "Fetching current product and stock information.", "loading"));
+        try {
+            const products = await productApi(query ? `/api/catalogue?${query}` : "/api/catalogue");
+            if (version !== catalogueLoadVersion) return;
+            if (!Array.isArray(products)) throw new Error("The catalogue API returned an unexpected response.");
+            catalogueProducts.clear();
+            products.forEach((product) => {
+                catalogueProducts.set(product.productId, product);
+                shoppingCart.syncProduct(product);
+            });
+            catalogueGrid.replaceChildren();
+            if (products.length === 0) {
+                catalogueGrid.append(catalogueEmptyState(
+                    search || catalogueCategory ? "No matching products" : "No products are listed yet",
+                    "Try another search or category. Products appear here when they are added to the catalogue."
+                ));
+            } else {
+                products.forEach((product) => catalogueGrid.append(catalogueCard(product)));
+            }
+            setCatalogueFeedback("Catalogue updated with current stock availability.", "success");
+            window.setTimeout(() => {
+                if (catalogueFeedback.textContent === "Catalogue updated with current stock availability.") {
+                    catalogueFeedback.hidden = true;
+                }
+            }, 1800);
+            renderCart();
+        } catch (error) {
+            if (version !== catalogueLoadVersion) return;
+            catalogueGrid.replaceChildren(catalogueEmptyState(
+                "Could not load the catalogue", error.message, "error"));
+            setCatalogueFeedback(error.message, "error");
+        }
+    }
+
+    function updateCatalogueAddButtons() {
+        catalogueGrid.querySelectorAll('[data-catalogue-action="add"]').forEach((button) => {
+            const product = catalogueProducts.get(button.dataset.productId);
+            if (!product) return;
+            const quantity = shoppingCart.get(product.productId)?.quantity || 0;
+            button.disabled = !productAvailable(product) || quantity >= product.stockQuantity;
+            button.textContent = !productAvailable(product) ? "Unavailable"
+                : quantity >= product.stockQuantity ? "Stock limit reached" : "Add to cart";
+        });
+    }
+
+    function renderCart() {
+        const items = shoppingCart.items();
+        const count = items.reduce((total, item) => total + item.quantity, 0);
+        cartItemCount.textContent = `${count} ${count === 1 ? "item" : "items"}`;
+        openCheckoutButton.disabled = count === 0;
+        cartItems.replaceChildren();
+        cartEmpty.hidden = items.length > 0;
+        items.forEach(({ product, quantity }) => {
+            const row = document.createElement("div");
+            row.className = "cart-item";
+            const info = document.createElement("div");
+            info.className = "cart-item-info";
+            const name = document.createElement("strong");
+            name.textContent = product.productName;
+            const price = document.createElement("span");
+            price.textContent = currencyFormatter.format(Number(product.unitPrice));
+            info.append(name, price);
+            const controls = document.createElement("div");
+            controls.className = "cart-item-controls";
+            const decrease = document.createElement("button");
+            decrease.type = "button";
+            decrease.className = "cart-quantity-button";
+            decrease.dataset.cartAction = "decrease";
+            decrease.dataset.productId = product.productId;
+            decrease.setAttribute("aria-label", `Decrease ${product.productName} quantity`);
+            decrease.textContent = "−";
+            const amount = document.createElement("span");
+            amount.className = "cart-quantity";
+            amount.textContent = String(quantity);
+            const increase = document.createElement("button");
+            increase.type = "button";
+            increase.className = "cart-quantity-button";
+            increase.dataset.cartAction = "increase";
+            increase.dataset.productId = product.productId;
+            increase.disabled = quantity >= product.stockQuantity;
+            increase.setAttribute("aria-label", `Increase ${product.productName} quantity`);
+            increase.textContent = "+";
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "cart-remove-button";
+            remove.dataset.cartAction = "remove";
+            remove.dataset.productId = product.productId;
+            remove.textContent = "Remove";
+            controls.append(decrease, amount, increase, remove);
+            row.append(info, controls);
+            cartItems.append(row);
+        });
+        cartSubtotal.textContent = currencyFormatter.format(shoppingCart.getSubtotalCents() / 100);
+        updateCatalogueAddButtons();
+    }
+
+    function showProductDetails(product) {
+        document.querySelector("#product-details-title").textContent = product.productName;
+        document.querySelector("#product-details-id").textContent = `Product ID ${product.productId}`;
+        const list = document.querySelector("#product-details-list");
+        list.replaceChildren();
+        const details = [
+            ["Category", categoryNames[product.category] || product.category],
+            ["Unit price", currencyFormatter.format(Number(product.unitPrice))],
+            ["Stock quantity", String(product.stockQuantity)],
+            ["Availability", productAvailable(product)
+                ? `Available · ${product.stockQuantity} in stock`
+                : product.stockStatus === "OUT_OF_STOCK" || product.stockQuantity === 0
+                    ? "Out of stock · cannot be selected"
+                    : "Low stock · cannot be selected"]
+        ];
+        details.forEach(([label, value]) => {
+            const term = document.createElement("dt");
+            term.textContent = label;
+            const description = document.createElement("dd");
+            description.textContent = value;
+            list.append(term, description);
+        });
+        productDetailsDialog.showModal();
+    }
+
+    catalogueSearchForm.addEventListener("submit", (event) => event.preventDefault());
+    catalogueSearchInput.addEventListener("input", () => {
+        window.clearTimeout(catalogueSearchTimer);
+        catalogueSearchTimer = window.setTimeout(loadCatalogue, 250);
+    });
+    catalogueCategoryButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+            catalogueCategory = button.dataset.catalogueCategory;
+            if (!catalogueCategory) catalogueSearchInput.value = "";
+            catalogueCategoryButtons.forEach((item) => {
+                item.classList.toggle("is-selected", item === button);
+            });
+            loadCatalogue();
+        });
+    });
+    document.querySelector("[data-refresh-catalogue]").addEventListener("click", loadCatalogue);
+    document.querySelectorAll("[data-close-product-details]").forEach((button) => {
+        button.addEventListener("click", () => productDetailsDialog.close());
+    });
+    catalogueGrid.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-catalogue-action]");
+        if (!button) return;
+        const product = catalogueProducts.get(button.dataset.productId);
+        if (!product) return;
+        if (button.dataset.catalogueAction === "details") {
+            showProductDetails(product);
+        } else {
+            try {
+                shoppingCart.add(product);
+                renderCart();
+                setCatalogueFeedback(`${product.productName} added to your cart.`, "success");
+            } catch (error) {
+                setCatalogueFeedback(error.message, "error");
+            }
+        }
+    });
+    cartItems.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-cart-action]");
+        if (!button) return;
+        const productId = button.dataset.productId;
+        try {
+            if (button.dataset.cartAction === "increase") shoppingCart.increment(productId);
+            else if (button.dataset.cartAction === "decrease") shoppingCart.decrement(productId);
+            else shoppingCart.remove(productId);
+            renderCart();
+        } catch (error) {
+            setCatalogueFeedback(error.message, "error");
+        }
+    });
+
+    // Order checkout and lifecycle UI. All prices and transition results come from the API.
+    const checkoutDialog = document.querySelector("#checkout-dialog");
+    const checkoutForm = document.querySelector("#checkout-form");
+    const checkoutCustomerSelect = document.querySelector("#checkout-customer");
+    const checkoutDateInput = document.querySelector("#checkout-date");
+    const checkoutTimeInput = document.querySelector("#checkout-time-slot");
+    const checkoutError = document.querySelector("#checkout-error");
+    const checkoutPricing = document.querySelector("#checkout-pricing");
+    const checkoutPricingLines = document.querySelector("#checkout-pricing-lines");
+    const checkoutProductSummary = document.querySelector("#checkout-product-summary");
+    const placeOrderButton = document.querySelector("#place-order-button");
+    let checkoutCustomers = [];
+    let quotedOrderSignature = "";
+    let orderLoadVersion = 0;
+    let historyCustomer = null;
+    const orderTableBody = document.querySelector("#orders-table-body");
+    const ordersFeedback = document.querySelector("#orders-feedback");
+    const orderStatusFilter = document.querySelector("#order-status-filter");
+    const orderDetailsDialog = document.querySelector("#order-details-dialog");
+    const customerHistoryDialog = document.querySelector("#customer-history-dialog");
+    const customerHistoryList = document.querySelector("#customer-history-list");
+    const customerHistoryFeedback = document.querySelector("#customer-history-feedback");
+
+    function orderStatusLabel(status) {
+        return ({
+            PLACED: "Placed",
+            OUT_FOR_DELIVERY: "Out for delivery",
+            DELIVERED: "Delivered",
+            CANCELLED: "Cancelled"
+        })[status] || status;
+    }
+
+    function orderDateLabel(value) {
+        if (!value) return "—";
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+    }
+
+    function orderProductSummary(order) {
+        return order.items.map((item) => `${item.productName} × ${item.quantity}`).join(", ");
+    }
+
+    function orderStatusBadge(status) {
+        const badge = document.createElement("span");
+        badge.className = `order-status-badge ${status.toLowerCase().replaceAll("_", "-")}`;
+        badge.textContent = orderStatusLabel(status);
+        return badge;
+    }
+
+    function setOrdersFeedback(message, state = "info") {
+        ordersFeedback.textContent = message;
+        ordersFeedback.className = `product-feedback ${state}`;
+        ordersFeedback.hidden = !message;
+    }
+
+    function orderEmptyRow(title, description, state = "empty") {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 8;
+        const empty = document.createElement("div");
+        empty.className = `product-empty ${state}`;
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        const detail = document.createElement("p");
+        detail.textContent = description;
+        empty.append(heading, detail);
+        cell.append(empty);
+        row.append(cell);
+        return row;
+    }
+
+    function renderOrderRow(view) {
+        const order = view.order;
+        const row = document.createElement("tr");
+        row.append(
+            makeCell(`#${order.orderId}`, "order-id-cell"),
+            makeCell(`${order.customer.fullName} · ${order.customer.customerId}`),
+            makeCell(orderDateLabel(order.orderDate)),
+            makeCell(`${order.deliveryDate} · ${order.deliveryTimeSlot}`),
+            makeCell(orderProductSummary(order), "order-products-cell")
+        );
+        const status = document.createElement("td");
+        status.append(orderStatusBadge(order.status));
+        row.append(status, makeCell(view.pricing
+            ? currencyFormatter.format(Number(view.pricing.productTotal)) : "—"));
+        const actions = document.createElement("td");
+        const group = document.createElement("div");
+        group.className = "row-actions order-row-actions";
+        const detailButton = document.createElement("button");
+        detailButton.type = "button";
+        detailButton.className = "secondary-button order-action-button";
+        detailButton.dataset.orderAction = "details";
+        detailButton.dataset.orderId = String(order.orderId);
+        detailButton.textContent = "Details";
+        group.append(detailButton);
+        const nextStatus = order.status === "PLACED" ? "OUT_FOR_DELIVERY"
+            : order.status === "OUT_FOR_DELIVERY" ? "DELIVERED" : "";
+        if (nextStatus) {
+            const transitionButton = document.createElement("button");
+            transitionButton.type = "button";
+            transitionButton.className = "primary-button order-action-button";
+            transitionButton.dataset.orderAction = "transition";
+            transitionButton.dataset.orderId = String(order.orderId);
+            transitionButton.dataset.nextStatus = nextStatus;
+            transitionButton.textContent = nextStatus === "OUT_FOR_DELIVERY" ? "Dispatch" : "Mark delivered";
+            group.append(transitionButton);
+        }
+        actions.append(group);
+        row.append(actions);
+        row.dataset.orderId = String(order.orderId);
+        return row;
+    }
+
+    async function loadOrders() {
+        const version = ++orderLoadVersion;
+        const status = orderStatusFilter.value;
+        const endpoint = status ? `/api/orders?status=${encodeURIComponent(status)}` : "/api/orders";
+        setOrdersFeedback("Loading orders…", "loading");
+        orderTableBody.replaceChildren(orderEmptyRow(
+            "Loading orders", "Fetching saved order records.", "loading"));
+        try {
+            const response = await productApi(endpoint);
+            if (version !== orderLoadVersion) return;
+            if (!Array.isArray(response)) throw new Error("The orders API returned an unexpected response.");
+            orderTableBody.replaceChildren();
+            if (response.length === 0) {
+                orderTableBody.append(orderEmptyRow(
+                    status ? "No orders with this status" : "No orders have been placed yet",
+                    "Orders appear here after checkout.", "empty"));
+            } else {
+                response.forEach((view) => orderTableBody.append(renderOrderRow(view)));
+            }
+            setOrdersFeedback(`${response.length} ${response.length === 1 ? "order" : "orders"} loaded.`, "success");
+            window.setTimeout(() => {
+                if (!ordersFeedback.hidden && ordersFeedback.textContent.endsWith("loaded.")) {
+                    ordersFeedback.hidden = true;
+                }
+            }, 1600);
+        } catch (error) {
+            if (version !== orderLoadVersion) return;
+            orderTableBody.replaceChildren(orderEmptyRow(
+                "Could not load orders", error.message, "error"));
+            setOrdersFeedback(error.message, "error");
+        }
+    }
+
+    function renderOrderDetails(view) {
+        const order = view.order;
+        document.querySelector("#order-details-title").textContent = `Order #${order.orderId}`;
+        document.querySelector("#order-details-subtitle").textContent =
+            `${orderStatusLabel(order.status)} · placed ${orderDateLabel(order.orderDate)}`;
+        const content = document.querySelector("#order-details-content");
+        content.replaceChildren();
+        const customer = document.createElement("p");
+        customer.className = "order-detail-customer";
+        customer.textContent = `Customer ${order.customer.customerId}: ${order.customer.fullName} · ${order.customer.email}`;
+        const delivery = document.createElement("p");
+        delivery.className = "order-detail-customer";
+        delivery.textContent = `Delivery: ${order.deliveryDate}, ${order.deliveryTimeSlot}`;
+        const table = document.createElement("table");
+        table.className = "order-detail-table";
+        const body = document.createElement("tbody");
+        order.items.forEach((item) => {
+            const row = document.createElement("tr");
+            row.append(
+                makeCell(`${item.productName} (${item.productId})`),
+                makeCell(String(item.quantity)),
+                makeCell(currencyFormatter.format(Number(item.unitPrice))),
+                makeCell(currencyFormatter.format(Number(item.unitPrice) * item.quantity))
+            );
+            body.append(row);
+        });
+        table.innerHTML = "<thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line subtotal</th></tr></thead>";
+        table.append(body);
+        content.append(customer, delivery, table);
+        if (view.pricing) {
+            const pricing = document.createElement("dl");
+            pricing.className = "order-pricing-details";
+            [
+                ["Product subtotal", view.pricing.productTotal],
+                ["Discount", view.pricing.discountTotal],
+                ["Delivery fee", view.pricing.deliveryFee],
+                ["Tax", view.pricing.taxTotal],
+                ["Minimum order", view.pricing.minimumOrderValue]
+            ].forEach(([label, value]) => {
+                const term = document.createElement("dt");
+                term.textContent = label;
+                const detail = document.createElement("dd");
+                detail.textContent = currencyFormatter.format(Number(value));
+                pricing.append(term, detail);
+            });
+            content.append(pricing);
+        }
+        orderDetailsDialog.showModal();
+    }
+
+    function checkoutRequestBody() {
+        return {
+            customerId: Number(checkoutCustomerSelect.value),
+            items: shoppingCart.items().map(({ product, quantity }) => ({
+                productId: product.productId,
+                quantity
+            })),
+            deliveryDate: checkoutDateInput.value,
+            deliveryTimeSlot: checkoutTimeInput.value.trim()
+        };
+    }
+
+    function invalidateCheckoutQuote() {
+        quotedOrderSignature = "";
+        placeOrderButton.disabled = true;
+        checkoutPricing.hidden = true;
+    }
+
+    function renderCheckoutProducts() {
+        checkoutProductSummary.replaceChildren();
+        shoppingCart.items().forEach(({ product, quantity }) => {
+            const row = document.createElement("div");
+            row.className = "checkout-product-line";
+            const label = document.createElement("span");
+            label.textContent = `${product.productName} × ${quantity}`;
+            const amount = document.createElement("strong");
+            amount.textContent = currencyFormatter.format(Number(product.unitPrice) * quantity);
+            row.append(label, amount);
+            checkoutProductSummary.append(row);
+        });
+    }
+
+    async function openCheckout() {
+        if (shoppingCart.items().length === 0) return;
+        checkoutError.textContent = "";
+        checkoutError.hidden = true;
+        invalidateCheckoutQuote();
+        renderCheckoutProducts();
+        checkoutCustomerSelect.replaceChildren(new Option("Loading customer accounts…", ""));
+        checkoutDialog.showModal();
+        try {
+            const customers = await productApi("/api/customers");
+            if (!Array.isArray(customers)) throw new Error("Customer data is unavailable.");
+            checkoutCustomers = customers;
+            checkoutCustomerSelect.replaceChildren(new Option(
+                customers.length ? "Select a customer account" : "No registered customers", ""));
+            customers.forEach((customer) => {
+                checkoutCustomerSelect.append(new Option(
+                    `${customer.fullName} · ${customer.nic} (ID ${customer.customerId})`,
+                    String(customer.customerId)));
+            });
+            if (customers.length === 0) {
+                checkoutError.textContent = "Register a customer account before placing an order.";
+                checkoutError.hidden = false;
+            }
+        } catch (error) {
+            checkoutCustomerSelect.replaceChildren(new Option("Customer accounts could not be loaded", ""));
+            checkoutError.textContent = error.message;
+            checkoutError.hidden = false;
+        }
+    }
+
+    async function requestOrderQuote() {
+        checkoutError.textContent = "";
+        checkoutError.hidden = true;
+        invalidateCheckoutQuote();
+        if (!checkoutForm.reportValidity()) return false;
+        if (shoppingCart.items().length === 0) {
+            checkoutError.textContent = "Your cart is empty.";
+            checkoutError.hidden = false;
+            return false;
+        }
+        const body = checkoutRequestBody();
+        try {
+            const pricing = await productApi("/api/orders/quote", {
+                method: "POST",
+                body: JSON.stringify(body)
+            });
+            checkoutPricingLines.replaceChildren();
+            [
+                ["Product subtotal", pricing.productTotal],
+                ["Discount", pricing.discountTotal],
+                ["Delivery fee", pricing.deliveryFee],
+                ["Tax", pricing.taxTotal],
+                ["Minimum order requirement", pricing.minimumOrderValue]
+            ].forEach(([label, amount]) => {
+                const term = document.createElement("dt");
+                term.textContent = label;
+                const value = document.createElement("dd");
+                value.textContent = currencyFormatter.format(Number(amount));
+                checkoutPricingLines.append(term, value);
+            });
+            checkoutPricing.hidden = false;
+            quotedOrderSignature = JSON.stringify(body);
+            placeOrderButton.disabled = false;
+            return true;
+        } catch (error) {
+            checkoutError.textContent = error.message;
+            checkoutError.hidden = false;
+            return false;
+        }
+    }
+
+    document.querySelector("[data-open-checkout]").addEventListener("click", openCheckout);
+    document.querySelectorAll("[data-close-checkout]").forEach((button) => {
+        button.addEventListener("click", () => checkoutDialog.close());
+    });
+    checkoutForm.addEventListener("input", invalidateCheckoutQuote);
+    checkoutForm.addEventListener("change", invalidateCheckoutQuote);
+    document.querySelector("#quote-order-button").addEventListener("click", requestOrderQuote);
+    checkoutForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!checkoutForm.reportValidity()) return;
+        const body = checkoutRequestBody();
+        if (!quotedOrderSignature || quotedOrderSignature !== JSON.stringify(body)) {
+            if (!await requestOrderQuote()) return;
+        }
+        placeOrderButton.disabled = true;
+        placeOrderButton.textContent = "Placing order…";
+        try {
+            const response = await productApi("/api/orders", {
+                method: "POST",
+                body: JSON.stringify(body)
+            });
+            const orderId = response.order.orderId;
+            checkoutDialog.close();
+            checkoutForm.reset();
+            shoppingCart.clear();
+            renderCart();
+            showToast(`Order #${orderId} placed successfully.`);
+            await loadCatalogue();
+            await loadOrders();
+        } catch (error) {
+            checkoutError.textContent = error.message;
+            checkoutError.hidden = false;
+        } finally {
+            placeOrderButton.disabled = !quotedOrderSignature;
+            placeOrderButton.textContent = "Place order";
+        }
+    });
+
+    document.querySelectorAll("[data-close-order-details]").forEach((button) => {
+        button.addEventListener("click", () => orderDetailsDialog.close());
+    });
+    orderTableBody.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-order-action]");
+        if (!button) return;
+        const orderId = button.dataset.orderId;
+        button.disabled = true;
+        try {
+            if (button.dataset.orderAction === "details") {
+                renderOrderDetails(await productApi(`/api/orders/${encodeURIComponent(orderId)}`));
+            } else {
+                const response = await productApi(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: button.dataset.nextStatus })
+                });
+                showToast(`Order #${orderId} updated to ${orderStatusLabel(response.order.status)}.`);
+                await loadOrders();
+            }
+        } catch (error) {
+            setOrdersFeedback(error.message, "error");
+        } finally {
+            button.disabled = false;
+        }
+    });
+    orderStatusFilter.addEventListener("change", loadOrders);
+    document.querySelector("[data-refresh-orders]").addEventListener("click", loadOrders);
+
+    function setHistoryFeedback(message, state = "info") {
+        customerHistoryFeedback.textContent = message;
+        customerHistoryFeedback.className = `product-feedback ${state}`;
+        customerHistoryFeedback.hidden = !message;
+    }
+
+    async function openCustomerHistory(customer) {
+        historyCustomer = customer;
+        document.querySelector("#customer-history-title").textContent = `${customer.fullName}’s orders`;
+        document.querySelector("#customer-history-subtitle").textContent =
+            `Customer ID ${customer.customerId} · ${customer.nic}`;
+        customerHistoryList.replaceChildren();
+        setHistoryFeedback("Loading order history…", "loading");
+        customerHistoryDialog.showModal();
+        await loadCustomerHistory();
+    }
+
+    async function loadCustomerHistory() {
+        if (!historyCustomer) return;
+        try {
+            const orders = await productApi(
+                `/api/customers/${encodeURIComponent(historyCustomer.customerId)}/orders`);
+            customerHistoryList.replaceChildren();
+            if (orders.length === 0) {
+                const empty = document.createElement("div");
+                empty.className = "product-empty empty";
+                const heading = document.createElement("strong");
+                heading.textContent = "No orders yet";
+                const description = document.createElement("p");
+                description.textContent = "Orders placed by this customer will appear here.";
+                empty.append(heading, description);
+                customerHistoryList.append(empty);
+            } else {
+                orders.forEach((view) => customerHistoryList.append(renderHistoryOrder(view)));
+            }
+            setHistoryFeedback(`${orders.length} ${orders.length === 1 ? "order" : "orders"} found.`, "success");
+        } catch (error) {
+            customerHistoryList.replaceChildren();
+            setHistoryFeedback(error.message, "error");
+        }
+    }
+
+    function renderHistoryOrder(view) {
+        const order = view.order;
+        const card = document.createElement("article");
+        card.className = "history-order-card";
+        const heading = document.createElement("div");
+        heading.className = "history-order-heading";
+        const title = document.createElement("strong");
+        title.textContent = `Order #${order.orderId}`;
+        heading.append(title, orderStatusBadge(order.status));
+        const dates = document.createElement("p");
+        dates.textContent = `Placed ${orderDateLabel(order.orderDate)} · Delivery ${order.deliveryDate}, ${order.deliveryTimeSlot}`;
+        const items = document.createElement("p");
+        items.textContent = orderProductSummary(order);
+        const actions = document.createElement("div");
+        actions.className = "history-order-actions";
+        const details = document.createElement("button");
+        details.type = "button";
+        details.className = "secondary-button order-action-button";
+        details.textContent = "View details";
+        details.addEventListener("click", () => renderOrderDetails(view));
+        actions.append(details);
+        if (order.status === "PLACED") {
+            const cancel = document.createElement("button");
+            cancel.type = "button";
+            cancel.className = "secondary-button cancel-order-button";
+            cancel.textContent = "Cancel order";
+            cancel.addEventListener("click", async () => {
+                if (!window.confirm(`Cancel order #${order.orderId}?`)) return;
+                cancel.disabled = true;
+                try {
+                    await productApi(`/api/orders/${encodeURIComponent(order.orderId)}/cancel`, {
+                        method: "POST",
+                        body: JSON.stringify({ customerId: historyCustomer.customerId })
+                    });
+                    showToast(`Order #${order.orderId} cancelled.`);
+                    await loadCustomerHistory();
+                    await loadOrders();
+                } catch (error) {
+                    setHistoryFeedback(error.message, "error");
+                } finally {
+                    cancel.disabled = false;
+                }
+            });
+            actions.append(cancel);
+        }
+        card.append(heading, dates, items, actions);
+        return card;
+    }
+
+    document.querySelectorAll("[data-close-customer-history]").forEach((button) => {
+        button.addEventListener("click", () => customerHistoryDialog.close());
+    });
 
     const initialView = window.location.hash.slice(1);
     selectView(views[initialView] ? initialView : "dashboard");

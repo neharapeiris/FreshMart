@@ -7,6 +7,7 @@
     <meta name="description" content="FreshMart grocery delivery management dashboard">
     <title>Dashboard · FreshMart</title>
     <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/K2703107Cart.js" defer></script>
     <script src="/js/app.js" defer></script>
 </head>
 <body>
@@ -27,6 +28,7 @@
                     <span>Dashboard</span>
                 </a>
                 <a class="nav-link" href="#products" data-view="products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"/><path d="m4.5 8.8 7.5 4.3 7.5-4.3M12 13v8.5M8 6.2l8 4.6"/></svg><span>Products</span></a>
+                <a class="nav-link" href="#catalogue" data-view="catalogue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"/><path d="M8 12h8M9 15.5h6"/></svg><span>Shop catalogue</span></a>
                 <a class="nav-link" href="#customers" data-view="customers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7" r="4"/><path d="M17 11a4 4 0 0 0 0-8M21 20v-1.5a4 4 0 0 0-3-3.87"/></svg><span>Customers</span></a>
                 <a class="nav-link" href="#orders" data-view="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg><span>Orders</span></a>
                 <a class="nav-link" href="#inventory" data-view="inventory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/><path d="M8 5.3 16 10"/></svg><span>Inventory</span></a>
@@ -164,6 +166,7 @@
                                 </select>
                                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
                             </label>
+                            <button class="secondary-button clear-filters-button" type="button" data-clear-product-filters>Clear filters</button>
                             <button class="icon-button refresh-button" type="button" aria-label="Refresh products" title="Refresh products" data-refresh-products>
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
                             </button>
@@ -176,6 +179,111 @@
                             </table>
                         </div>
                         <div class="product-table-footer"><span id="product-result-count">Products are loaded from the catalogue API.</span><span class="api-source"><span class="source-dot"></span> Live catalogue</span></div>
+                    </section>
+                </section>
+
+                <section class="catalogue-view" data-page="catalogue" aria-labelledby="catalogue-title" hidden>
+                    <div class="products-heading shop-heading">
+                        <div><h2 id="catalogue-title">Shop the catalogue</h2><p>Browse FreshMart products and prepare your cart.</p></div>
+                        <span class="catalogue-source"><span class="source-dot"></span> Live product availability</span>
+                    </div>
+                    <div class="shop-layout">
+                        <section class="panel catalogue-panel" aria-label="Product catalogue">
+                            <div class="catalogue-toolbar">
+                                <form class="product-search" role="search" data-catalogue-search>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                                    <label class="visually-hidden" for="catalogue-search-input">Search products by name or ID</label>
+                                    <input id="catalogue-search-input" type="search" placeholder="Search products by name or ID" autocomplete="off">
+                                </form>
+                                <button class="icon-button refresh-button" type="button" aria-label="Refresh catalogue" title="Refresh catalogue" data-refresh-catalogue>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
+                                </button>
+                            </div>
+                            <div class="catalogue-categories" role="group" aria-label="Filter by category">
+                                <button class="category-chip is-selected" type="button" data-catalogue-category="">All products</button>
+                                <button class="category-chip" type="button" data-catalogue-category="VEGETABLES">Vegetables</button>
+                                <button class="category-chip" type="button" data-catalogue-category="FRUITS">Fruits</button>
+                                <button class="category-chip" type="button" data-catalogue-category="DAIRY">Dairy</button>
+                                <button class="category-chip" type="button" data-catalogue-category="HOUSEHOLD_ESSENTIALS">Household essentials</button>
+                            </div>
+                            <div class="product-feedback" id="catalogue-feedback" role="status" aria-live="polite" hidden></div>
+                            <div class="catalogue-grid" id="catalogue-grid" aria-live="polite"></div>
+                        </section>
+                        <aside class="panel cart-panel" aria-labelledby="cart-title">
+                            <div class="cart-header"><div><h2 id="cart-title">Your cart</h2><p><span id="cart-item-count">0 items</span> selected</p></div><span class="cart-bag-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg></span></div>
+                            <div class="cart-items" id="cart-items" aria-live="polite"></div>
+                            <div class="cart-empty" id="cart-empty"><span class="cart-empty-mark" aria-hidden="true">+</span><strong>Your cart is empty</strong><p>Add available products to prepare your selection.</p></div>
+                            <div class="cart-summary"><span>Product subtotal</span><strong id="cart-subtotal">LKR 0.00</strong></div>
+                            <p class="cart-note">Delivery fees, minimum order requirements, discounts and taxes are shown separately below. Billing will be calculated in the checkout module.</p>
+                        <button class="primary-button checkout-button" type="button" id="open-checkout-button" data-open-checkout disabled>Continue to checkout</button>
+                        </aside>
+                    </div>
+                    <section class="panel pricing-reference" aria-labelledby="pricing-reference-title">
+                        <div class="panel-header"><div><h2 id="pricing-reference-title">Category delivery requirements</h2><p>Coursework reference values; final billing uses the backend pricing strategies.</p></div></div>
+                        <div class="product-table-wrap"><table class="pricing-table"><thead><tr><th scope="col">Category</th><th scope="col">Delivery fee</th><th scope="col">Minimum order</th></tr></thead><tbody>
+                            <tr><td>Vegetables</td><td>LKR 300.00</td><td>LKR 2,000.00</td></tr>
+                            <tr><td>Fruits</td><td>LKR 350.00</td><td>LKR 2,500.00</td></tr>
+                            <tr><td>Dairy</td><td>LKR 400.00</td><td>LKR 3,000.00</td></tr>
+                            <tr><td>Household Essentials</td><td>LKR 500.00</td><td>LKR 4,000.00</td></tr>
+                        </tbody></table></div>
+                    </section>
+                </section>
+
+                <section class="customers-view" data-page="customers" aria-labelledby="customers-title" hidden>
+                    <div class="products-heading">
+                        <div><h2 id="customers-title">Customer accounts</h2><p>Register and maintain customer contact and delivery details.</p></div>
+                        <button class="primary-button" type="button" data-add-customer>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            Register customer
+                        </button>
+                    </div>
+                    <section class="panel products-panel" aria-label="Customer accounts">
+                        <div class="product-toolbar">
+                            <form class="product-search" role="search" data-customer-search>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                                <label class="visually-hidden" for="customer-search-input">Search customers by NIC, name, email or contact number</label>
+                                <input id="customer-search-input" type="search" placeholder="Search NIC, name, email or contact" autocomplete="off">
+                            </form>
+                            <button class="secondary-button clear-filters-button" type="button" data-clear-customer-search>Clear search</button>
+                            <button class="icon-button refresh-button" type="button" aria-label="Refresh customers" title="Refresh customers" data-refresh-customers>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
+                            </button>
+                        </div>
+                        <div class="product-feedback" id="customer-feedback" role="status" aria-live="polite" hidden></div>
+                        <div class="customer-table-wrap">
+                            <table class="customer-table">
+                                <thead><tr><th scope="col">Customer ID</th><th scope="col">NIC</th><th scope="col">Full name</th><th scope="col">Contact number</th><th scope="col">Email</th><th scope="col">Delivery address</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                                <tbody id="customer-table-body"></tbody>
+                            </table>
+                        </div>
+                        <div class="product-table-footer"><span id="customer-result-count">Customer accounts are loaded from the customer API.</span><span class="api-source"><span class="source-dot"></span> Live accounts</span></div>
+                    </section>
+                </section>
+
+                <section class="orders-view" data-page="orders" aria-labelledby="orders-title" hidden>
+                    <div class="products-heading">
+                        <div><h2 id="orders-title">Order management</h2><p>Review orders and advance them through the permitted lifecycle.</p></div>
+                        <button class="icon-button refresh-button" type="button" aria-label="Refresh orders" title="Refresh orders" data-refresh-orders>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
+                        </button>
+                    </div>
+                    <section class="panel products-panel" aria-label="Orders">
+                        <div class="order-toolbar">
+                            <label class="filter-select"><span class="visually-hidden">Filter orders by status</span>
+                                <select id="order-status-filter" aria-label="Filter orders by status">
+                                    <option value="">All statuses</option>
+                                    <option value="PLACED">Placed</option>
+                                    <option value="OUT_FOR_DELIVERY">Out for delivery</option>
+                                    <option value="DELIVERED">Delivered</option>
+                                    <option value="CANCELLED">Cancelled</option>
+                                </select>
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+                            </label>
+                        </div>
+                        <div class="product-feedback" id="orders-feedback" role="status" aria-live="polite" hidden></div>
+                        <div class="product-table-wrap">
+                            <table class="orders-table"><thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Order date</th><th scope="col">Delivery</th><th scope="col">Products</th><th scope="col">Status</th><th scope="col">Product total</th><th scope="col">Actions</th></tr></thead><tbody id="orders-table-body"></tbody></table>
+                        </div>
                     </section>
                 </section>
 
@@ -212,6 +320,51 @@
             <div class="form-error" id="stock-form-error" role="alert" hidden></div>
             <div class="dialog-actions"><button class="secondary-button" type="button" data-close-stock-dialog>Cancel</button><button class="primary-button" type="submit" id="stock-submit-button">Save stock</button></div>
         </form>
+    </dialog>
+    <dialog class="product-dialog customer-dialog" id="customer-dialog" aria-labelledby="customer-dialog-title">
+        <form class="dialog-card" id="customer-form" novalidate>
+            <div class="dialog-header"><div><span class="dialog-kicker">CUSTOMER ACCOUNTS</span><h2 id="customer-dialog-title">Register customer</h2><p id="customer-dialog-description">Add the customer’s contact and delivery information.</p></div><button class="dialog-close" type="button" aria-label="Close dialog" data-close-customer-dialog><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+            <div class="form-grid">
+                <label class="form-field"><span>NIC <i>*</i></span><input id="customer-nic" name="nic" type="text" required autocomplete="off" placeholder="National identity number"></label>
+                <label class="form-field"><span>Full name <i>*</i></span><input id="customer-name" name="fullName" type="text" required autocomplete="name" placeholder="Customer name"></label>
+                <label class="form-field"><span>Contact number <i>*</i></span><input id="customer-contact" name="contactNumber" type="tel" required autocomplete="tel" placeholder="e.g. 077 123 4567"></label>
+                <label class="form-field"><span>Email <i>*</i></span><input id="customer-email" name="email" type="email" required autocomplete="email" placeholder="name@example.com"></label>
+                <label class="form-field form-field-wide"><span>Delivery address <i>*</i></span><textarea id="customer-address" name="deliveryAddress" required autocomplete="street-address" placeholder="Street, city and any delivery details"></textarea></label>
+            </div>
+            <div class="form-error" id="customer-form-error" role="alert" hidden></div>
+            <div class="dialog-actions"><button class="secondary-button" type="button" data-close-customer-dialog>Cancel</button><button class="primary-button" type="submit" id="customer-submit-button">Register customer</button></div>
+        </form>
+    </dialog>
+    <dialog class="product-dialog product-details-dialog" id="product-details-dialog" aria-labelledby="product-details-title">
+        <div class="dialog-card">
+            <div class="dialog-header"><div><span class="dialog-kicker">PRODUCT DETAILS</span><h2 id="product-details-title">Product</h2><p id="product-details-id"></p></div><button class="dialog-close" type="button" aria-label="Close product details" data-close-product-details><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+            <dl class="product-details-list" id="product-details-list"></dl>
+            <div class="dialog-actions"><button class="secondary-button" type="button" data-close-product-details>Close</button></div>
+        </div>
+    </dialog>
+    <dialog class="product-dialog checkout-dialog" id="checkout-dialog" aria-labelledby="checkout-title">
+        <form class="dialog-card" id="checkout-form" novalidate>
+            <div class="dialog-header"><div><span class="dialog-kicker">ORDER CHECKOUT</span><h2 id="checkout-title">Delivery details</h2><p>Choose a registered customer and delivery slot.</p></div><button class="dialog-close" type="button" aria-label="Close checkout" data-close-checkout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+            <div class="form-grid">
+                <label class="form-field form-field-wide"><span>Customer account <i>*</i></span><select id="checkout-customer" required><option value="">Loading customer accounts…</option></select></label>
+                <label class="form-field"><span>Delivery date <i>*</i></span><input id="checkout-date" type="date" required></label>
+                <label class="form-field"><span>Delivery time slot <i>*</i></span><input id="checkout-time-slot" type="text" required placeholder="Enter the requested delivery slot"></label>
+            </div>
+            <div class="checkout-section"><h3>Selected products</h3><div id="checkout-product-summary"></div></div>
+            <div class="form-error" id="checkout-error" role="alert" hidden></div>
+            <div class="checkout-pricing" id="checkout-pricing" hidden>
+                <h3>Backend pricing estimate</h3>
+                <dl id="checkout-pricing-lines"></dl>
+                <p>Pricing is a preview from the existing category strategies. Stock and pricing are rechecked when the order is placed.</p>
+            </div>
+            <div class="dialog-actions checkout-actions"><button class="secondary-button" type="button" data-close-checkout>Back</button><button class="secondary-button" type="button" id="quote-order-button">Refresh estimate</button><button class="primary-button" type="submit" id="place-order-button" disabled>Place order</button></div>
+        </form>
+    </dialog>
+    <dialog class="product-dialog order-details-dialog" id="order-details-dialog" aria-labelledby="order-details-title">
+        <div class="dialog-card"><div class="dialog-header"><div><span class="dialog-kicker">ORDER DETAILS</span><h2 id="order-details-title">Order</h2><p id="order-details-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close order details" data-close-order-details><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 18 6 6"/></svg></button></div><div id="order-details-content"></div><div class="dialog-actions"><button class="secondary-button" type="button" data-close-order-details>Close</button></div></div>
+    </dialog>
+    <dialog class="product-dialog customer-history-dialog" id="customer-history-dialog" aria-labelledby="customer-history-title">
+        <div class="dialog-card"><div class="dialog-header"><div><span class="dialog-kicker">CUSTOMER ORDER HISTORY</span><h2 id="customer-history-title">Order history</h2><p id="customer-history-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close order history" data-close-customer-history><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="product-feedback" id="customer-history-feedback" role="status" aria-live="polite" hidden></div><div id="customer-history-list"></div><div class="dialog-actions"><button class="secondary-button" type="button" data-close-customer-history>Close</button></div></div>
     </dialog>
     <div class="toast-region" aria-live="polite" aria-atomic="true" data-toast></div>
 </body>

@@ -14,6 +14,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -56,6 +57,7 @@ public final class K2703107OrderRepository implements AutoCloseable {
         }
         String sql = """
                 SELECT o.order_id, o.delivery_date, o.delivery_time_slot, o.order_status,
+                       o.created_at,
                        c.customer_id, c.nic, c.full_name, c.contact_number,
                        c.delivery_address, c.email
                 FROM orders o
@@ -66,6 +68,7 @@ public final class K2703107OrderRepository implements AutoCloseable {
         LocalDate deliveryDate;
         String deliveryTimeSlot;
         K2703107OrderStatus status;
+        LocalDateTime orderDate;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, orderId);
             try (ResultSet resultSet = statement.executeQuery()) {
@@ -76,11 +79,25 @@ public final class K2703107OrderRepository implements AutoCloseable {
                 deliveryDate = LocalDate.parse(resultSet.getString("delivery_date"));
                 deliveryTimeSlot = resultSet.getString("delivery_time_slot");
                 status = K2703107OrderStatus.valueOf(resultSet.getString("order_status"));
+                orderDate = LocalDateTime.parse(
+                        resultSet.getString("created_at").replace(' ', 'T'));
             }
         }
         List<K2703107OrderItem> items = findItems(orderId);
         return Optional.of(K2703107Order.restoreFromPersistence(
-                orderId, customer, items, deliveryDate, deliveryTimeSlot, status));
+                orderId, customer, items, deliveryDate, deliveryTimeSlot, status, orderDate));
+    }
+
+    public List<K2703107Order> listAllOrders() throws SQLException {
+        String sql = "SELECT order_id FROM orders ORDER BY order_id DESC";
+        List<Long> orderIds = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) orderIds.add(resultSet.getLong("order_id"));
+        }
+        List<K2703107Order> orders = new ArrayList<>();
+        for (long orderId : orderIds) findById(orderId).ifPresent(orders::add);
+        return orders;
     }
 
     public List<K2703107Order> listOrdersByCustomerId(long customerId) throws SQLException {

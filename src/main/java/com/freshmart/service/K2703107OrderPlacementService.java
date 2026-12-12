@@ -3,10 +3,12 @@ package com.freshmart.service;
 import com.freshmart.config.K2703107DatabaseConfig;
 import com.freshmart.model.K2703107Customer;
 import com.freshmart.model.K2703107Order;
+import com.freshmart.model.K2703107OrderBuilder;
 import com.freshmart.model.K2703107OrderItem;
 import com.freshmart.repository.K2703107CustomerRepository;
 import com.freshmart.repository.K2703107OrderRepository;
 import com.freshmart.repository.K2703107ProductRepository;
+import com.freshmart.strategy.K2703107PricingBreakdown;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -21,6 +23,7 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
     private final K2703107ProductRepository productRepository;
     private final K2703107ProductCatalogue productCatalogue;
     private final K2703107OrderRepository orderRepository;
+    private final K2703107PricingService pricingService;
 
     public K2703107OrderPlacementService() throws SQLException {
         this(K2703107DatabaseConfig.getConnection());
@@ -33,6 +36,19 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
         this.productRepository = new K2703107ProductRepository(connection);
         this.productCatalogue = new K2703107ProductCatalogue(productRepository);
         this.orderRepository = new K2703107OrderRepository(connection);
+        this.pricingService = new K2703107PricingService();
+    }
+
+    /** Prices an order using current database product/customer data without reserving stock. */
+    public K2703107PricingBreakdown quoteOrder(K2703107Order order) throws SQLException {
+        Objects.requireNonNull(order, "Order is required.");
+        if (order.isPersisted()) {
+            throw new IllegalArgumentException("A persisted order cannot be quoted for placement.");
+        }
+        if (!connection.getAutoCommit()) {
+            throw new SQLException("Order quote requires a connection without an active transaction.");
+        }
+        return pricingService.calculate(rebuildOrderWithCurrentData(order));
     }
 
     /**
@@ -52,20 +68,10 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
         connection.setAutoCommit(false);
         boolean restoreAutoCommit = true;
         try {
-            K2703107Customer customer = order.customer();
-            if (!customer.isRegistered()
-                    || customerRepository.findById(customer.customerId()).isEmpty()) {
-                throw new IllegalArgumentException("Order customer no longer exists.");
-            }
-
+            K2703107Order currentOrder = rebuildOrderWithCurrentData(order);
             Map<String, Integer> requestedQuantities = collectRequestedQuantities(order);
-            for (Map.Entry<String, Integer> requested : requestedQuantities.entrySet()) {
-                var currentProduct = productCatalogue.requireAvailableForOrder(requested.getKey());
-                if (currentProduct.stockQuantity() < requested.getValue()) {
-                    throw new IllegalStateException(
-                            "Insufficient stock for product " + requested.getKey() + ".");
-                }
-            }
+            // Reuse Strategy pricing before reserving stock; this also enforces category minimums.
+            pricingService.calculate(currentOrder);
 
             // Conditional updates protect against stock changing after the catalogue reads.
             for (Map.Entry<String, Integer> requested : requestedQuantities.entrySet()) {
@@ -77,7 +83,7 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
                 }
             }
 
-            long orderId = orderRepository.saveOrder(order);
+            long orderId = orderRepository.saveOrder(currentOrder);
             connection.commit();
             return orderId;
         } catch (SQLException | RuntimeException failure) {
@@ -98,6 +104,31 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
                 connection.setAutoCommit(true);
             }
         }
+    }
+
+    private K2703107Order rebuildOrderWithCurrentData(K2703107Order requestedOrder)
+            throws SQLException {
+        K2703107Customer requestedCustomer = requestedOrder.customer();
+        if (!requestedCustomer.isRegistered()) {
+            throw new IllegalArgumentException("A registered customer is required.");
+        }
+        K2703107Customer customer = customerRepository.findById(requestedCustomer.customerId())
+                .orElseThrow(() -> new IllegalArgumentException("Order customer no longer exists."));
+        Map<String, Integer> quantities = collectRequestedQuantities(requestedOrder);
+        K2703107OrderBuilder builder = new K2703107OrderBuilder(
+                customerRepository, productCatalogue)
+                .customer(customer)
+                .deliveryDate(requestedOrder.deliveryDate())
+                .deliveryTimeSlot(requestedOrder.deliveryTimeSlot());
+        for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
+            var currentProduct = productCatalogue.requireAvailableForOrder(entry.getKey());
+            if (currentProduct.stockQuantity() < entry.getValue()) {
+                throw new IllegalStateException(
+                        "Insufficient stock for product " + entry.getKey() + ".");
+            }
+            builder.addProduct(currentProduct, entry.getValue());
+        }
+        return builder.build();
     }
 
     private static Map<String, Integer> collectRequestedQuantities(K2703107Order order) {

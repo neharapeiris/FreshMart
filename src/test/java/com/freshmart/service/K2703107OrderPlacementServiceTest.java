@@ -226,7 +226,16 @@ class K2703107OrderPlacementServiceTest {
             K2703107StockStatus status,
             int quantity) throws SQLException {
         productRepository.addProduct(new K2703107Product(
-                id, name, category, new BigDecimal("100.00"), quantity, status));
+                id, name, category, minimumPrice(category), quantity, status));
+    }
+
+    private static BigDecimal minimumPrice(K2703107ProductCategory category) {
+        return switch (category) {
+            case VEGETABLES -> new BigDecimal("2000.00");
+            case FRUITS -> new BigDecimal("2500.00");
+            case DAIRY -> new BigDecimal("3000.00");
+            case HOUSEHOLD_ESSENTIALS -> new BigDecimal("4000.00");
+        };
     }
 
     private K2703107Order buildOrder(

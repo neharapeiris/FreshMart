@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Serves the local frontend and the initial FreshMart health API. */
+/** Serves the local frontend and FreshMart HTTP API routes. */
 public final class K2703107HttpServer implements AutoCloseable {
     private static final Gson GSON = new Gson();
 
@@ -45,6 +45,9 @@ public final class K2703107HttpServer implements AutoCloseable {
         server.setExecutor(executor);
         server.createContext("/api/health", this::handleHealth);
         server.createContext("/api/products", new K2703107ProductApiHandler());
+        server.createContext("/api/customers", new K2703107CustomerApiHandler());
+        server.createContext("/api/catalogue", new K2703107CatalogueApiHandler());
+        server.createContext("/api/orders", new K2703107OrderApiHandler());
         server.createContext("/api/", this::handleUnknownApi);
         server.createContext("/", this::handleFrontend);
     }

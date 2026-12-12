@@ -68,7 +68,7 @@ class K2703107OrderLifecycleServiceTest {
         lifecycleService = new K2703107OrderLifecycleService();
         productRepository.addProduct(new K2703107Product(
                 "P-LIFECYCLE", "Lifecycle Product", K2703107ProductCategory.FRUITS,
-                new BigDecimal("100.00"), 100, K2703107StockStatus.IN_STOCK));
+                new BigDecimal("2500.00"), 100, K2703107StockStatus.IN_STOCK));
     }
 
     @AfterEach

@@ -7,6 +7,7 @@ import com.freshmart.state.K2703107OutForDeliveryOrderState;
 import com.freshmart.state.K2703107PlacedOrderState;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -18,6 +19,7 @@ public final class K2703107Order {
     private final LocalDate deliveryDate;
     private final String deliveryTimeSlot;
     private final K2703107OrderStatus status;
+    private final LocalDateTime orderDate;
 
     K2703107Order(
             K2703107Customer customer,
@@ -25,7 +27,7 @@ public final class K2703107Order {
             LocalDate deliveryDate,
             String deliveryTimeSlot,
             K2703107OrderStatus status) {
-        this(0, customer, items, deliveryDate, deliveryTimeSlot, status);
+        this(0, customer, items, deliveryDate, deliveryTimeSlot, status, null);
     }
 
     private K2703107Order(
@@ -34,7 +36,8 @@ public final class K2703107Order {
             List<K2703107OrderItem> items,
             LocalDate deliveryDate,
             String deliveryTimeSlot,
-            K2703107OrderStatus status) {
+            K2703107OrderStatus status,
+            LocalDateTime orderDate) {
         if (orderId < 0) {
             throw new IllegalArgumentException("Order ID cannot be negative.");
         }
@@ -48,6 +51,7 @@ public final class K2703107Order {
         this.deliveryTimeSlot = Objects.requireNonNull(
                 deliveryTimeSlot, "Delivery time slot is required.");
         this.status = Objects.requireNonNull(status, "Order status is required.");
+        this.orderDate = orderDate;
     }
 
     /** Reconstructs an order loaded from persistence. */
@@ -58,11 +62,24 @@ public final class K2703107Order {
             LocalDate deliveryDate,
             String deliveryTimeSlot,
             K2703107OrderStatus status) {
+        return restoreFromPersistence(orderId, customer, items, deliveryDate,
+                deliveryTimeSlot, status, null);
+    }
+
+    /** Reconstructs an order including its database creation timestamp. */
+    public static K2703107Order restoreFromPersistence(
+            long orderId,
+            K2703107Customer customer,
+            List<K2703107OrderItem> items,
+            LocalDate deliveryDate,
+            String deliveryTimeSlot,
+            K2703107OrderStatus status,
+            LocalDateTime orderDate) {
         if (orderId <= 0) {
             throw new IllegalArgumentException("Persisted order ID must be positive.");
         }
         return new K2703107Order(
-                orderId, customer, items, deliveryDate, deliveryTimeSlot, status);
+                orderId, customer, items, deliveryDate, deliveryTimeSlot, status, orderDate);
     }
 
     public long orderId() {
@@ -93,6 +110,11 @@ public final class K2703107Order {
         return status;
     }
 
+    /** Database creation time; null only for a not-yet-persisted order. */
+    public LocalDateTime orderDate() {
+        return orderDate;
+    }
+
     /** Returns a new order value after the current state permits the requested transition. */
     public K2703107Order transitionTo(K2703107OrderStatus requestedStatus) {
         Objects.requireNonNull(requestedStatus, "Requested order status is required.");
@@ -104,6 +126,6 @@ public final class K2703107Order {
         };
         K2703107OrderStatus nextStatus = currentState.transitionTo(requestedStatus);
         return new K2703107Order(
-                orderId, customer, items, deliveryDate, deliveryTimeSlot, nextStatus);
+                orderId, customer, items, deliveryDate, deliveryTimeSlot, nextStatus, orderDate);
     }
 }
