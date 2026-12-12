@@ -1149,7 +1149,11 @@
     const orderDetailsDialog = document.querySelector("#order-details-dialog");
     const customerHistoryDialog = document.querySelector("#customer-history-dialog");
     const customerHistoryList = document.querySelector("#customer-history-list");
+    const customerInvoiceList = document.querySelector("#customer-invoice-list");
     const customerHistoryFeedback = document.querySelector("#customer-history-feedback");
+    const invoiceDialog = document.querySelector("#invoice-dialog");
+    const invoiceContent = document.querySelector("#invoice-content");
+    let currentOrderDetailId = null;
 
     function orderStatusLabel(status) {
         return ({
@@ -1276,6 +1280,7 @@
 
     function renderOrderDetails(view) {
         const order = view.order;
+        currentOrderDetailId = order.orderId;
         document.querySelector("#order-details-title").textContent = `Order #${order.orderId}`;
         document.querySelector("#order-details-subtitle").textContent =
             `${orderStatusLabel(order.status)} · placed ${orderDateLabel(order.orderDate)}`;
@@ -1468,6 +1473,21 @@
     document.querySelectorAll("[data-close-order-details]").forEach((button) => {
         button.addEventListener("click", () => orderDetailsDialog.close());
     });
+    document.querySelector("#view-order-invoice-button").addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        if (!currentOrderDetailId) return;
+        button.disabled = true;
+        try {
+            const invoice = await productApi(
+                `/api/orders/${encodeURIComponent(currentOrderDetailId)}/invoice`);
+            orderDetailsDialog.close();
+            renderInvoice(invoice);
+        } catch (error) {
+            showToast(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
     orderTableBody.addEventListener("click", async (event) => {
         const button = event.target.closest("[data-order-action]");
         if (!button) return;
@@ -1513,8 +1533,11 @@
     async function loadCustomerHistory() {
         if (!historyCustomer) return;
         try {
-            const orders = await productApi(
-                `/api/customers/${encodeURIComponent(historyCustomer.customerId)}/orders`);
+            const customerId = encodeURIComponent(historyCustomer.customerId);
+            const [orders, invoices] = await Promise.all([
+                productApi(`/api/customers/${customerId}/orders`),
+                productApi(`/api/customers/${customerId}/invoices`)
+            ]);
             customerHistoryList.replaceChildren();
             if (orders.length === 0) {
                 const empty = document.createElement("div");
@@ -1528,12 +1551,159 @@
             } else {
                 orders.forEach((view) => customerHistoryList.append(renderHistoryOrder(view)));
             }
+            customerInvoiceList.replaceChildren();
+            if (invoices.length === 0) {
+                const emptyInvoices = document.createElement("p");
+                emptyInvoices.className = "history-empty-note";
+                emptyInvoices.textContent = "No saved invoices for this customer.";
+                customerInvoiceList.append(emptyInvoices);
+            } else {
+                invoices.forEach((invoice) => customerInvoiceList.append(renderInvoiceHistoryItem(invoice)));
+            }
             setHistoryFeedback(`${orders.length} ${orders.length === 1 ? "order" : "orders"} found.`, "success");
         } catch (error) {
             customerHistoryList.replaceChildren();
+            customerInvoiceList.replaceChildren();
             setHistoryFeedback(error.message, "error");
         }
     }
+
+    function renderInvoiceHistoryItem(invoice) {
+        const row = document.createElement("article");
+        row.className = "invoice-history-row";
+        const information = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = invoice.invoiceNumber;
+        const detail = document.createElement("span");
+        detail.textContent = `Order #${invoice.orderId} · ${orderDateLabel(invoice.invoiceDate)}`;
+        information.append(title, detail);
+        const amount = document.createElement("strong");
+        amount.textContent = currencyFormatter.format(Number(invoice.finalAmount));
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "secondary-button order-action-button";
+        open.textContent = "View invoice";
+        open.addEventListener("click", () => renderInvoice(invoice));
+        row.append(information, amount, open);
+        return row;
+    }
+
+    function appendInvoiceSection(titleText, className, rows) {
+        const section = document.createElement("section");
+        section.className = className;
+        const title = document.createElement("h3");
+        title.textContent = titleText;
+        section.append(title);
+        const content = document.createElement("div");
+        content.className = "invoice-section-content";
+        section.append(content);
+        rows(content);
+        return section;
+    }
+
+    function invoiceValue(label, value, emphasized = false) {
+        const row = document.createElement("div");
+        row.className = emphasized ? "invoice-total-row final" : "invoice-total-row";
+        const name = document.createElement("span");
+        name.textContent = label;
+        const amount = document.createElement("strong");
+        amount.textContent = currencyFormatter.format(Number(value));
+        row.append(name, amount);
+        return row;
+    }
+
+    function renderInvoice(invoice) {
+        document.querySelector("#invoice-title").textContent = invoice.invoiceNumber;
+        document.querySelector("#invoice-subtitle").textContent =
+            `Invoice ID ${invoice.invoiceId} · ${orderDateLabel(invoice.invoiceDate)} · Order #${invoice.orderId}`;
+        invoiceContent.replaceChildren();
+
+        invoiceContent.append(appendInvoiceSection("Billed to", "invoice-customer-section", (target) => {
+            const name = document.createElement("strong");
+            name.className = "invoice-customer-name";
+            name.textContent = invoice.customerName;
+            const details = document.createElement("p");
+            details.textContent = `Customer ID ${invoice.customerId} · ${invoice.customerNic} · ${invoice.customerContact} · ${invoice.customerEmail}`;
+            const address = document.createElement("p");
+            address.textContent = invoice.deliveryAddress;
+            target.append(name, details, address);
+        }));
+
+        invoiceContent.append(appendInvoiceSection("Products", "invoice-lines-section", (target) => {
+            const wrapper = document.createElement("div");
+            wrapper.className = "invoice-table-wrap";
+            const table = document.createElement("table");
+            table.className = "invoice-table";
+            const head = document.createElement("thead");
+            const header = document.createElement("tr");
+            ["Product ID", "Product", "Category", "Unit price", "Qty", "Subtotal"].forEach((text) => {
+                const cell = document.createElement("th");
+                cell.scope = "col";
+                cell.textContent = text;
+                header.append(cell);
+            });
+            head.append(header);
+            const body = document.createElement("tbody");
+            invoice.items.forEach((item) => {
+                const row = document.createElement("tr");
+                [item.productId, item.productName, categoryNames[item.category] || item.category,
+                    currencyFormatter.format(Number(item.unitPrice)), String(item.quantity),
+                    currencyFormatter.format(Number(item.productSubtotal))].forEach((text) => {
+                    const cell = document.createElement("td");
+                    cell.textContent = text;
+                    row.append(cell);
+                });
+                body.append(row);
+            });
+            table.append(head, body);
+            wrapper.append(table);
+            target.append(wrapper);
+        }));
+
+        invoiceContent.append(appendInvoiceSection("Category pricing", "invoice-category-section", (target) => {
+            const table = document.createElement("table");
+            table.className = "invoice-category-table";
+            const head = document.createElement("thead");
+            const header = document.createElement("tr");
+            ["Category", "Products", "Discount", "Tax"].forEach((text) => {
+                const cell = document.createElement("th");
+                cell.textContent = text;
+                header.append(cell);
+            });
+            head.append(header);
+            const body = document.createElement("tbody");
+            invoice.categoryAmounts.forEach((category) => {
+                const row = document.createElement("tr");
+                [categoryNames[category.category] || category.category,
+                    currencyFormatter.format(Number(category.productTotal)),
+                    currencyFormatter.format(Number(category.discountAmount)),
+                    currencyFormatter.format(Number(category.taxAmount))].forEach((text) => {
+                    const cell = document.createElement("td");
+                    cell.textContent = text;
+                    row.append(cell);
+                });
+                body.append(row);
+            });
+            table.append(head, body);
+            target.append(table);
+        }));
+
+        invoiceContent.append(appendInvoiceSection("Amount due", "invoice-totals-section", (target) => {
+            target.append(
+                invoiceValue("Product subtotal", invoice.productTotal),
+                invoiceValue("Discount", invoice.discountAmount),
+                invoiceValue("Delivery fee", invoice.deliveryFee),
+                invoiceValue("Tax", invoice.taxAmount),
+                invoiceValue("Final payable", invoice.finalAmount, true)
+            );
+        }));
+        invoiceDialog.showModal();
+    }
+
+    document.querySelectorAll("[data-close-invoice]").forEach((button) => {
+        button.addEventListener("click", () => invoiceDialog.close());
+    });
+    document.querySelector("#print-invoice-button").addEventListener("click", () => window.print());
 
     function renderHistoryOrder(view) {
         const order = view.order;

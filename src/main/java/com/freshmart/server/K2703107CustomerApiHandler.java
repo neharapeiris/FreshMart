@@ -2,6 +2,7 @@ package com.freshmart.server;
 
 import com.freshmart.model.K2703107Customer;
 import com.freshmart.repository.K2703107CustomerRepository;
+import com.freshmart.repository.K2703107InvoiceRepository;
 import com.freshmart.repository.K2703107OrderRepository;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -45,6 +46,12 @@ public final class K2703107CustomerApiHandler implements HttpHandler {
                 handleCustomerOrders(exchange, customerId);
                 return;
             }
+            if (rawId.endsWith("/invoices")) {
+                long customerId = parseCustomerId(
+                        rawId.substring(0, rawId.length() - "/invoices".length()));
+                handleCustomerInvoices(exchange, customerId);
+                return;
+            }
             long customerId = parseCustomerId(rawId);
             handleCustomer(exchange, customerId);
         } catch (ApiException exception) {
@@ -83,6 +90,22 @@ public final class K2703107CustomerApiHandler implements HttpHandler {
             }
             sendOrdersJson(exchange, 200,
                     K2703107OrderApiHandler.orderViews(orders.listOrdersByCustomerId(customerId)));
+        }
+    }
+
+    private void handleCustomerInvoices(HttpExchange exchange, long customerId)
+            throws IOException, SQLException {
+        if (!"GET".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET");
+            sendError(exchange, 405, "Only GET is supported for customer invoice history.");
+            return;
+        }
+        try (K2703107CustomerRepository customers = new K2703107CustomerRepository();
+             K2703107InvoiceRepository invoices = new K2703107InvoiceRepository()) {
+            if (customers.findById(customerId).isEmpty()) {
+                throw new ApiException(404, "Customer was not found.");
+            }
+            sendInvoicesJson(exchange, 200, invoices.listByCustomerId(customerId));
         }
     }
 
@@ -258,6 +281,14 @@ public final class K2703107CustomerApiHandler implements HttpHandler {
             throws IOException {
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         byte[] body = K2703107OrderApiResponse.GSON.toJson(payload)
+                .getBytes(StandardCharsets.UTF_8);
+        sendBytes(exchange, status, body);
+    }
+
+    private static void sendInvoicesJson(HttpExchange exchange, int status, Object payload)
+            throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        byte[] body = K2703107InvoiceApiHandler.json().toJson(payload)
                 .getBytes(StandardCharsets.UTF_8);
         sendBytes(exchange, status, body);
     }

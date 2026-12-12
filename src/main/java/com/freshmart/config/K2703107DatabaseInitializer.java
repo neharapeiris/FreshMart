@@ -110,6 +110,64 @@ public class K2703107DatabaseInitializer {
                 )
             """);
 
+            // Immutable invoice snapshots keep billing details after catalogue/account edits.
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_customer_details (
+                    invoice_id INTEGER PRIMARY KEY,
+                    customer_id INTEGER NOT NULL,
+                    nic TEXT NOT NULL,
+                    full_name TEXT NOT NULL,
+                    contact_number TEXT NOT NULL,
+                    delivery_address TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(invoice_id) ON DELETE CASCADE,
+                    FOREIGN KEY (customer_id) REFERENCES customers(customer_id)
+                )
+            """);
+
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_pricing_details (
+                    invoice_id INTEGER PRIMARY KEY,
+                    product_total TEXT NOT NULL,
+                    discount_amount TEXT NOT NULL,
+                    delivery_fee TEXT NOT NULL,
+                    tax_amount TEXT NOT NULL,
+                    minimum_order_value TEXT NOT NULL,
+                    final_amount TEXT NOT NULL,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(invoice_id) ON DELETE CASCADE
+                )
+            """);
+
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_items (
+                    invoice_item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    invoice_id INTEGER NOT NULL,
+                    product_id TEXT NOT NULL,
+                    product_name TEXT NOT NULL,
+                    category TEXT NOT NULL CHECK (category IN (
+                        'VEGETABLES', 'FRUITS', 'DAIRY', 'HOUSEHOLD_ESSENTIALS'
+                    )),
+                    unit_price TEXT NOT NULL,
+                    quantity INTEGER NOT NULL CHECK (quantity > 0),
+                    product_subtotal TEXT NOT NULL,
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(invoice_id) ON DELETE CASCADE
+                )
+            """);
+
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS invoice_category_amounts (
+                    invoice_id INTEGER NOT NULL,
+                    category TEXT NOT NULL CHECK (category IN (
+                        'VEGETABLES', 'FRUITS', 'DAIRY', 'HOUSEHOLD_ESSENTIALS'
+                    )),
+                    product_total TEXT NOT NULL,
+                    discount_amount TEXT NOT NULL,
+                    tax_amount TEXT NOT NULL,
+                    PRIMARY KEY (invoice_id, category),
+                    FOREIGN KEY (invoice_id) REFERENCES invoices(invoice_id) ON DELETE CASCADE
+                )
+            """);
+
             // Durable in-app notifications are committed with order status changes.
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS order_notifications (
@@ -162,6 +220,11 @@ public class K2703107DatabaseInitializer {
             statement.execute("""
                 CREATE INDEX IF NOT EXISTS idx_order_notifications_customer
                 ON order_notifications(customer_id, notification_id)
+            """);
+
+            statement.execute("""
+                CREATE INDEX IF NOT EXISTS idx_invoices_customer
+                ON invoice_customer_details(customer_id, invoice_id)
             """);
 
             System.out.println("FreshMart database initialized successfully!");

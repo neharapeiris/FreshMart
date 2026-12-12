@@ -69,7 +69,11 @@ public final class K2703107OrderApiHandler implements HttpHandler {
             }
 
             String remainder = path.substring((COLLECTION_PATH + "/").length());
-            if (remainder.endsWith("/status")) {
+            if (remainder.endsWith("/invoice")) {
+                long orderId = parseOrderId(remainder.substring(0,
+                        remainder.length() - "/invoice".length()));
+                handleOrderInvoice(exchange, orderId);
+            } else if (remainder.endsWith("/status")) {
                 long orderId = parseOrderId(remainder.substring(0,
                         remainder.length() - "/status".length()));
                 handleStatus(exchange, orderId);
@@ -88,7 +92,10 @@ public final class K2703107OrderApiHandler implements HttpHandler {
                             + exception.getMessage());
         } catch (SQLException exception) {
             System.err.println("Order API database operation failed: " + exception.getMessage());
-            if (exception.getErrorCode() == 19) {
+            if (exception.getMessage() != null
+                    && exception.getMessage().contains("SQLITE_CONSTRAINT_TRIGGER")) {
+                sendError(exchange, 500, "The order and invoice could not be saved.");
+            } else if (exception.getErrorCode() == 19) {
                 sendError(exchange, 409, "The order could not be saved because related data changed.");
             } else if (exception.getErrorCode() == 5 || exception.getErrorCode() == 6) {
                 sendError(exchange, 409,
@@ -152,6 +159,21 @@ public final class K2703107OrderApiHandler implements HttpHandler {
             K2703107Order order = repository.findById(orderId)
                     .orElseThrow(() -> new ApiException(404, "Order was not found."));
             sendJson(exchange, 200, K2703107OrderApiResponse.from(order));
+        }
+    }
+
+    private void handleOrderInvoice(HttpExchange exchange, long orderId)
+            throws IOException, SQLException {
+        if (!"GET".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET");
+            sendError(exchange, 405, "Only GET is supported for an order invoice.");
+            return;
+        }
+        try (com.freshmart.repository.K2703107InvoiceRepository invoices =
+                     new com.freshmart.repository.K2703107InvoiceRepository()) {
+            var invoice = invoices.findByOrderId(orderId)
+                    .orElseThrow(() -> new ApiException(404, "Invoice was not found for this order."));
+            sendJson(exchange, 200, invoice);
         }
     }
 

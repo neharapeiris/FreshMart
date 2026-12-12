@@ -214,7 +214,7 @@
                             <div class="cart-items" id="cart-items" aria-live="polite"></div>
                             <div class="cart-empty" id="cart-empty"><span class="cart-empty-mark" aria-hidden="true">+</span><strong>Your cart is empty</strong><p>Add available products to prepare your selection.</p></div>
                             <div class="cart-summary"><span>Product subtotal</span><strong id="cart-subtotal">LKR 0.00</strong></div>
-                            <p class="cart-note">Delivery fees, minimum order requirements, discounts and taxes are shown separately below. Billing will be calculated in the checkout module.</p>
+                            <p class="cart-note">Delivery fees, minimum requirements, discounts and taxes use backend strategies. An invoice is saved after successful order placement.</p>
                         <button class="primary-button checkout-button" type="button" id="open-checkout-button" data-open-checkout disabled>Continue to checkout</button>
                         </aside>
                     </div>
@@ -361,11 +361,17 @@
         </form>
     </dialog>
     <dialog class="product-dialog order-details-dialog" id="order-details-dialog" aria-labelledby="order-details-title">
-        <div class="dialog-card"><div class="dialog-header"><div><span class="dialog-kicker">ORDER DETAILS</span><h2 id="order-details-title">Order</h2><p id="order-details-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close order details" data-close-order-details><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 18 6 6"/></svg></button></div><div id="order-details-content"></div><div class="dialog-actions"><button class="secondary-button" type="button" data-close-order-details>Close</button></div></div>
+        <div class="dialog-card"><div class="dialog-header"><div><span class="dialog-kicker">ORDER DETAILS</span><h2 id="order-details-title">Order</h2><p id="order-details-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close order details" data-close-order-details><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 18 6 6"/></svg></button></div><div id="order-details-content"></div><div class="dialog-actions"><button class="secondary-button" type="button" id="view-order-invoice-button">View invoice</button><button class="secondary-button" type="button" data-close-order-details>Close</button></div></div>
     </dialog>
     <dialog class="product-dialog customer-history-dialog" id="customer-history-dialog" aria-labelledby="customer-history-title">
-        <div class="dialog-card"><div class="dialog-header"><div><span class="dialog-kicker">CUSTOMER ORDER HISTORY</span><h2 id="customer-history-title">Order history</h2><p id="customer-history-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close order history" data-close-customer-history><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="product-feedback" id="customer-history-feedback" role="status" aria-live="polite" hidden></div><div id="customer-history-list"></div><div class="dialog-actions"><button class="secondary-button" type="button" data-close-customer-history>Close</button></div></div>
+        <div class="dialog-card"><div class="dialog-header"><div><span class="dialog-kicker">CUSTOMER ORDER HISTORY</span><h2 id="customer-history-title">Order history</h2><p id="customer-history-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close order history" data-close-customer-history><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="product-feedback" id="customer-history-feedback" role="status" aria-live="polite" hidden></div><h3 class="history-section-title">Orders</h3><div id="customer-history-list"></div><h3 class="history-section-title">Invoices</h3><div id="customer-invoice-list"></div><div class="dialog-actions"><button class="secondary-button" type="button" data-close-customer-history>Close</button></div></div>
     </dialog>
-    <div class="toast-region" aria-live="polite" aria-atomic="true" data-toast></div>
+    <dialog class="product-dialog invoice-dialog" id="invoice-dialog" aria-labelledby="invoice-title">
+        <div class="dialog-card" id="invoice-print-area">
+            <div class="dialog-header invoice-screen-header"><div><span class="dialog-kicker">FRESHMART INVOICE</span><h2 id="invoice-title">Invoice</h2><p id="invoice-subtitle"></p></div><button class="dialog-close" type="button" aria-label="Close invoice" data-close-invoice><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 6"/></svg></button></div>
+            <div id="invoice-content"></div>
+            <div class="dialog-actions invoice-screen-actions"><button class="secondary-button" type="button" data-close-invoice>Close</button><button class="primary-button" type="button" id="print-invoice-button">Print invoice</button></div>
+        </div>
+    </dialog>    <div class="toast-region" aria-live="polite" aria-atomic="true" data-toast></div>
 </body>
 </html>

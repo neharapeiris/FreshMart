@@ -6,6 +6,7 @@ import com.freshmart.model.K2703107Order;
 import com.freshmart.model.K2703107OrderBuilder;
 import com.freshmart.model.K2703107OrderItem;
 import com.freshmart.repository.K2703107CustomerRepository;
+import com.freshmart.repository.K2703107InvoiceRepository;
 import com.freshmart.repository.K2703107OrderRepository;
 import com.freshmart.repository.K2703107ProductRepository;
 import com.freshmart.strategy.K2703107PricingBreakdown;
@@ -23,6 +24,8 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
     private final K2703107ProductRepository productRepository;
     private final K2703107ProductCatalogue productCatalogue;
     private final K2703107OrderRepository orderRepository;
+    private final K2703107InvoiceRepository invoiceRepository;
+    private final K2703107InvoiceService invoiceService;
     private final K2703107PricingService pricingService;
 
     public K2703107OrderPlacementService() throws SQLException {
@@ -36,7 +39,9 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
         this.productRepository = new K2703107ProductRepository(connection);
         this.productCatalogue = new K2703107ProductCatalogue(productRepository);
         this.orderRepository = new K2703107OrderRepository(connection);
+        this.invoiceRepository = new K2703107InvoiceRepository(connection);
         this.pricingService = new K2703107PricingService();
+        this.invoiceService = new K2703107InvoiceService(pricingService);
     }
 
     /** Prices an order using current database product/customer data without reserving stock. */
@@ -84,6 +89,9 @@ public final class K2703107OrderPlacementService implements AutoCloseable {
             }
 
             long orderId = orderRepository.saveOrder(currentOrder);
+            K2703107Order savedOrder = orderRepository.findById(orderId)
+                    .orElseThrow(() -> new SQLException("Saved order could not be reloaded."));
+            invoiceRepository.save(invoiceService.generate(savedOrder));
             connection.commit();
             return orderId;
         } catch (SQLException | RuntimeException failure) {

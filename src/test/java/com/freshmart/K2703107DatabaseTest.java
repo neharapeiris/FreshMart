@@ -65,6 +65,10 @@ class K2703107DatabaseTest {
             assertTrue(tables.contains("orders"));
             assertTrue(tables.contains("order_items"));
             assertTrue(tables.contains("invoices"));
+            assertTrue(tables.contains("invoice_items"));
+            assertTrue(tables.contains("invoice_customer_details"));
+            assertTrue(tables.contains("invoice_pricing_details"));
+            assertTrue(tables.contains("invoice_category_amounts"));
             assertTrue(tables.contains("order_notifications"));
         }
     }

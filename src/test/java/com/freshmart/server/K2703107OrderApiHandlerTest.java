@@ -1,12 +1,14 @@
 package com.freshmart.server;
 
 import com.freshmart.config.K2703107DatabaseInitializer;
+import com.freshmart.config.K2703107DatabaseConfig;
 import com.freshmart.model.K2703107Customer;
 import com.freshmart.model.K2703107Product;
 import com.freshmart.model.K2703107ProductCategory;
 import com.freshmart.model.K2703107StockStatus;
 import com.freshmart.repository.K2703107CustomerRepository;
 import com.freshmart.repository.K2703107NotificationRepository;
+import com.freshmart.repository.K2703107InvoiceRepository;
 import com.freshmart.repository.K2703107OrderRepository;
 import com.freshmart.repository.K2703107ProductRepository;
 import com.google.gson.JsonArray;
@@ -27,9 +29,12 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
@@ -203,6 +208,87 @@ class K2703107OrderApiHandlerTest {
                 .get("status").getAsString());
         assertEquals(409, request("POST", "/api/orders/" + orderId + "/cancel",
                 "{\"customerId\":%d}".formatted(customer.customerId())).statusCode());
+    }
+
+    @Test
+    void invoiceEndpointsReturnStoredSnapshotsAndCustomerInvoiceHistory() throws Exception {
+        productRepository.addProduct(new K2703107Product(
+                "INVOICE-VEG", "Invoice Carrots", K2703107ProductCategory.VEGETABLES,
+                new BigDecimal("12000.00"), 5, K2703107StockStatus.IN_STOCK));
+        long orderId = placeOrder(customer.customerId(), "INVOICE-VEG", 1);
+
+        HttpResponse<String> byOrder = request("GET", "/api/orders/" + orderId + "/invoice", null);
+        assertEquals(200, byOrder.statusCode(), byOrder.body());
+        JsonObject invoice = jsonObject(byOrder);
+        long invoiceId = invoice.get("invoiceId").getAsLong();
+        assertEquals(orderId, invoice.get("orderId").getAsLong());
+        assertEquals("Invoice Carrots", invoice.getAsJsonArray("items").get(0)
+                .getAsJsonObject().get("productName").getAsString());
+        assertEquals(12000.00, invoice.get("productTotal").getAsDouble());
+        assertEquals(600.00, invoice.get("discountAmount").getAsDouble());
+        assertEquals(300.00, invoice.get("deliveryFee").getAsDouble());
+        assertEquals(570.00, invoice.get("taxAmount").getAsDouble());
+        assertEquals(12270.00, invoice.get("finalAmount").getAsDouble());
+        assertEquals(200, request("GET", "/api/invoices/" + invoiceId, null).statusCode());
+        HttpResponse<String> history = request(
+                "GET", "/api/customers/" + customer.customerId() + "/invoices", null);
+        assertEquals(200, history.statusCode());
+        assertEquals(1, jsonArray(history).size());
+
+        productRepository.updateProduct(new K2703107Product(
+                "INVOICE-VEG", "Changed Carrots", K2703107ProductCategory.VEGETABLES,
+                new BigDecimal("15000.00"), 4, K2703107StockStatus.IN_STOCK));
+        customerRepository.updateCustomer(new K2703107Customer(
+                customer.customerId(), customer.nic(), "Changed Customer", customer.contactNumber(),
+                "Changed address", customer.email()));
+        JsonObject historical = jsonObject(request("GET", "/api/invoices/" + invoiceId, null));
+        assertEquals("Invoice Carrots", historical.getAsJsonArray("items").get(0)
+                .getAsJsonObject().get("productName").getAsString());
+        assertEquals("Order Customer", historical.get("customerName").getAsString());
+        assertEquals(12000.00, historical.get("productTotal").getAsDouble());
+    }
+
+    @Test
+    void invoiceIsCreatedInsidePlacementTransactionAndDuplicateIsRejected() throws Exception {
+        long orderId = placeOrder(customer.customerId(), "VEG-ORDER", 1);
+        try (K2703107InvoiceRepository repository = new K2703107InvoiceRepository()) {
+            assertTrue(repository.findByOrderId(orderId).isPresent());
+        }
+        try (Connection connection = K2703107DatabaseConfig.getConnection();
+             K2703107InvoiceRepository repository = new K2703107InvoiceRepository(connection);
+             K2703107OrderRepository orders = new K2703107OrderRepository(connection)) {
+            connection.setAutoCommit(false);
+            var savedOrder = orders.findById(orderId).orElseThrow();
+            var duplicate = new com.freshmart.service.K2703107InvoiceService().generate(savedOrder);
+            assertThrows(SQLException.class, () -> repository.save(duplicate));
+            connection.rollback();
+        }
+    }
+
+    @Test
+    void invoiceItemFailureRollsBackOrderAndStock() throws Exception {
+        try (Connection connection = K2703107DatabaseConfig.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TRIGGER fail_invoice_item_insert
+                    BEFORE INSERT ON invoice_items
+                    BEGIN SELECT RAISE(ABORT, 'simulated invoice item failure'); END
+                    """);
+        }
+        HttpResponse<String> response = request("POST", "/api/orders",
+                orderJson(customer.customerId(), "VEG-ORDER", 1, futureDate(), "Morning"));
+        assertEquals(500, response.statusCode());
+        assertEquals(8, productRepository.findById("VEG-ORDER").orElseThrow().stockQuantity());
+        assertEquals(200, request("GET", "/api/orders", null).statusCode());
+        assertEquals(0, jsonArray(request("GET", "/api/orders", null)).size());
+    }
+
+    @Test
+    void invoiceRoutesRejectInvalidAndMissingIds() throws Exception {
+        assertEquals(400, request("GET", "/api/invoices/invalid", null).statusCode());
+        assertEquals(404, request("GET", "/api/invoices/999", null).statusCode());
+        assertEquals(404, request("GET", "/api/orders/999/invoice", null).statusCode());
+        assertEquals(404, request("GET", "/api/customers/999/invoices", null).statusCode());
     }
 
     @Test
