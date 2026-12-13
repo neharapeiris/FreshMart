@@ -110,6 +110,14 @@ class K2703107PricingServiceTest {
         assertEquals(2, result.taxTotal().scale());
     }
 
+    @Test
+    void roundsExactHalfCentTaxUpward() {
+        K2703107PricingBreakdown result = pricingService.calculate(order(item(
+                "P-V", "Veg", K2703107ProductCategory.VEGETABLES, "2000.10", 1)));
+
+        assertMoney("100.01", result.taxTotal());
+    }
+
     private static void assertStrategy(
             K2703107PricingStrategy strategy,
             K2703107ProductCategory category,

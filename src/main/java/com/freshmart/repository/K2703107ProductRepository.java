@@ -54,7 +54,7 @@ public final class K2703107ProductRepository implements AutoCloseable {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, product.productName());
             statement.setString(2, product.category().name());
-            statement.setBigDecimal(3, product.unitPrice());
+            statement.setString(3, product.unitPrice().toPlainString());
             statement.setInt(4, product.stockQuantity());
             statement.setString(5, product.stockStatus().name());
             statement.setString(6, product.productId());
@@ -241,7 +241,7 @@ public final class K2703107ProductRepository implements AutoCloseable {
         statement.setString(1, product.productId());
         statement.setString(2, product.productName());
         statement.setString(3, product.category().name());
-        statement.setBigDecimal(4, product.unitPrice());
+        statement.setString(4, product.unitPrice().toPlainString());
         statement.setInt(5, product.stockQuantity());
         statement.setString(6, product.stockStatus().name());
     }
@@ -251,7 +251,7 @@ public final class K2703107ProductRepository implements AutoCloseable {
                 resultSet.getString("product_id"),
                 resultSet.getString("product_name"),
                 K2703107ProductCategory.valueOf(resultSet.getString("category")),
-                BigDecimal.valueOf(resultSet.getDouble("unit_price")),
+                new BigDecimal(resultSet.getString("unit_price")),
                 resultSet.getInt("stock_quantity"),
                 K2703107StockStatus.valueOf(resultSet.getString("stock_status")));
     }

@@ -58,6 +58,27 @@ class K2703107ProductRepositoryTest {
         assertEquals(0, product.unitPrice().compareTo(loaded.unitPrice()));
         assertEquals(product.stockQuantity(), loaded.stockQuantity());
         assertEquals(product.stockStatus(), loaded.stockStatus());
+        assertEquals("250.00", loaded.unitPrice().toPlainString());
+    }
+
+    @Test
+    void persistsMoneyAsExactDecimalText() throws SQLException {
+        K2703107Product product = new K2703107Product("DECIMAL", "Decimal product",
+                K2703107ProductCategory.VEGETABLES, new BigDecimal("12.34"), 3,
+                K2703107StockStatus.IN_STOCK);
+        repository.addProduct(product);
+
+        K2703107Product loaded = repository.findById("DECIMAL").orElseThrow();
+
+        assertEquals("12.34", loaded.unitPrice().toPlainString());
+        try (var connection = com.freshmart.config.K2703107DatabaseConfig.getConnection();
+             var statement = connection.createStatement();
+             var result = statement.executeQuery(
+                     "SELECT typeof(unit_price), unit_price FROM products WHERE product_id = 'DECIMAL'")) {
+            assertTrue(result.next());
+            assertEquals("text", result.getString(1));
+            assertEquals("12.34", result.getString(2));
+        }
     }
 
     @Test
@@ -71,7 +92,21 @@ class K2703107ProductRepositoryTest {
                         BigDecimal.ZERO, 3, K2703107StockStatus.IN_STOCK)),
                 () -> assertThrows(IllegalArgumentException.class, () -> new K2703107Product(
                         "V-103", "Carrot", K2703107ProductCategory.VEGETABLES,
-                        BigDecimal.ONE, -1, K2703107StockStatus.IN_STOCK)));
+                        BigDecimal.ONE, -1, K2703107StockStatus.IN_STOCK)),
+                () -> assertThrows(IllegalArgumentException.class, () -> new K2703107Product(
+                        "V-104", "Carrot", K2703107ProductCategory.VEGETABLES,
+                        new BigDecimal("2000.005"), 3, K2703107StockStatus.IN_STOCK)),
+                () -> assertThrows(IllegalArgumentException.class, () -> new K2703107Product(
+                        "V-105", "Carrot", K2703107ProductCategory.VEGETABLES,
+                        new BigDecimal("-0.01"), 3, K2703107StockStatus.IN_STOCK)));
+    }
+
+    @Test
+    void acceptsWholeOneAndTwoDecimalPlacePricesAndNormalizesScale() {
+        assertEquals("2000.00", productWithPrice("2000").unitPrice().toPlainString());
+        assertEquals("12.30", productWithPrice("12.3").unitPrice().toPlainString());
+        assertEquals("12.34", productWithPrice("12.34").unitPrice().toPlainString());
+        assertEquals("12.00", productWithPrice("12.000").unitPrice().toPlainString());
     }
 
     @Test
@@ -132,4 +167,10 @@ class K2703107ProductRepositoryTest {
         return new K2703107Product(id, name, category, new BigDecimal("250.00"), 5,
                 K2703107StockStatus.IN_STOCK);
     }
+
+    private K2703107Product productWithPrice(String price) {
+        return new K2703107Product("PRICE", "Price test", K2703107ProductCategory.VEGETABLES,
+                new BigDecimal(price), 1, K2703107StockStatus.IN_STOCK);
+    }
+
 }

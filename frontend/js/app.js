@@ -195,6 +195,18 @@
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
+    function productPriceCents(value) {
+        const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(value));
+        if (!match) throw new Error("The product price returned by the server is invalid.");
+        return BigInt(match[1]) * 100n + BigInt((match[2] || "").padEnd(2, "0"));
+    }
+    function formatLkrCents(cents) {
+        const exactCents = typeof cents === "bigint" ? cents : BigInt(cents);
+        if (exactCents > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new Error("The amount is outside the supported display range.");
+        }
+        return currencyFormatter.format(Number(exactCents) / 100);
+    }
     const categoryNames = {
         VEGETABLES: "Vegetables",
         FRUITS: "Fruits",
@@ -1176,7 +1188,7 @@
             row.append(info, controls);
             cartItems.append(row);
         });
-        cartSubtotal.textContent = currencyFormatter.format(shoppingCart.getSubtotalCents() / 100);
+        cartSubtotal.textContent = formatLkrCents(shoppingCart.getSubtotalCents());
         updateCatalogueAddButtons();
     }
 
@@ -1582,7 +1594,7 @@
                 makeCell(`${item.productName} (${item.productId})`),
                 makeCell(String(item.quantity)),
                 makeCell(currencyFormatter.format(Number(item.unitPrice))),
-                makeCell(currencyFormatter.format(Number(item.unitPrice) * item.quantity))
+                makeCell(formatLkrCents(productPriceCents(item.unitPrice) * BigInt(item.quantity)))
             );
             body.append(row);
         });
@@ -1636,7 +1648,8 @@
             const label = document.createElement("span");
             label.textContent = `${product.productName} × ${quantity}`;
             const amount = document.createElement("strong");
-            amount.textContent = currencyFormatter.format(Number(product.unitPrice) * quantity);
+            amount.textContent = formatLkrCents(
+                productPriceCents(product.unitPrice) * BigInt(quantity));
             row.append(label, amount);
             checkoutProductSummary.append(row);
         });

@@ -88,7 +88,17 @@
 
         getSubtotalCents() {
             return this.items().reduce((subtotal, item) => {
-                return subtotal + Math.round(Number(item.product.unitPrice) * 100) * item.quantity;
+                const price = String(item.product.unitPrice);
+                const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(price);
+                if (!match) throw new RangeError("Product price must use at most two decimals.");
+                const cents = BigInt(match[1]) * 100n
+                    + BigInt((match[2] || "").padEnd(2, "0"));
+                const lineTotal = cents * BigInt(item.quantity);
+                const total = BigInt(subtotal) + lineTotal;
+                if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+                    throw new RangeError("Cart subtotal is outside the supported display range.");
+                }
+                return Number(total);
             }, 0);
         }
 

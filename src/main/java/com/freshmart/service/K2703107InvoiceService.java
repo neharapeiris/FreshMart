@@ -44,6 +44,13 @@ public final class K2703107InvoiceService {
 
         List<K2703107InvoiceItem> items = order.items().stream()
                 .map(K2703107InvoiceItem::from).toList();
+        BigDecimal lineTotal = items.stream()
+                .map(K2703107InvoiceItem::productSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (lineTotal.compareTo(pricing.productTotal()) != 0) {
+            throw new IllegalStateException(
+                    "Invoice line totals do not match the calculated product total.");
+        }
         List<K2703107InvoiceCategoryAmount> categoryAmounts = new ArrayList<>();
         for (K2703107ProductCategory category : pricing.productTotalsByCategory().keySet()) {
             categoryAmounts.add(new K2703107InvoiceCategoryAmount(

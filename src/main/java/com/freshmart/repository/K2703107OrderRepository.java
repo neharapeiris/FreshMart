@@ -188,7 +188,7 @@ public final class K2703107OrderRepository implements AutoCloseable {
                 statement.setString(2, item.productId());
                 statement.setString(3, item.productName());
                 statement.setString(4, item.category().name());
-                statement.setBigDecimal(5, item.unitPrice());
+                statement.setString(5, item.unitPrice().toPlainString());
                 statement.setInt(6, item.quantity());
                 statement.addBatch();
             }
@@ -212,7 +212,7 @@ public final class K2703107OrderRepository implements AutoCloseable {
                             resultSet.getString("product_id"),
                             resultSet.getString("product_name"),
                             K2703107ProductCategory.valueOf(resultSet.getString("category")),
-                            BigDecimal.valueOf(resultSet.getDouble("unit_price")),
+                            new BigDecimal(resultSet.getString("unit_price")),
                             resultSet.getInt("quantity")));
                 }
             }

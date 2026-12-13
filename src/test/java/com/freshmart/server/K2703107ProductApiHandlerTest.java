@@ -179,10 +179,22 @@ class K2703107ProductApiHandlerTest {
                 {"productId":"P-BAD","productName":"Bad","category":"PANTRY",
                  "unitPrice":1,"stockQuantity":1,"stockStatus":"IN_STOCK"}
                 """);
+        HttpResponse<String> excessivePricePrecision = request("POST", "/api/products", """
+                {"productId":"P-PRECISION","productName":"Precision","category":"VEGETABLES",
+                 "unitPrice":2000.005,"stockQuantity":1,"stockStatus":"IN_STOCK"}
+                """);
+        HttpResponse<String> invalidPriceFormat = request("POST", "/api/products", """
+                {"productId":"P-PRICE-FORMAT","productName":"Price format","category":"VEGETABLES",
+                 "unitPrice":"not-a-price","stockQuantity":1,"stockStatus":"IN_STOCK"}
+                """);
 
         assertEquals(400, invalidPrice.statusCode());
         assertEquals(400, invalidStock.statusCode());
         assertEquals(400, invalidCategory.statusCode());
+        assertEquals(400, excessivePricePrecision.statusCode());
+        assertEquals(400, invalidPriceFormat.statusCode());
+        assertTrue(jsonObject(excessivePricePrecision).get("error").getAsString()
+                .contains("two decimal places"));
         assertTrue(jsonObject(invalidStock).has("error"));
     }
 

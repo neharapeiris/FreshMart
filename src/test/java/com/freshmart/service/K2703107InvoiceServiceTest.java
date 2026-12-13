@@ -63,6 +63,29 @@ class K2703107InvoiceServiceTest {
         assertMoney("6125.00", invoice.finalAmount());
     }
 
+    @Test
+    void invoiceLineTotalsExactlyReconcileWithProductTotal() {
+        K2703107Invoice invoice = service.generate(order(
+                item("VEG-CENTS-1", K2703107ProductCategory.VEGETABLES, "2000.01", 1),
+                item("VEG-CENTS-2", K2703107ProductCategory.VEGETABLES, "2000.02", 3)));
+
+        BigDecimal linesTotal = invoice.items().stream()
+                .map(com.freshmart.model.K2703107InvoiceItem::productSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertMoney("8000.07", linesTotal);
+        assertMoney("8000.07", invoice.productTotal());
+        assertMoney("0.00", invoice.discountAmount());
+        assertMoney("300.00", invoice.deliveryFee());
+        assertMoney("400.00", invoice.taxAmount());
+        assertMoney("8700.07", invoice.finalAmount());
+    }
+
+    @Test
+    void rejectsTheReportedSubCentReproductionBeforeInvoiceCalculation() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> item("SUBCENT", K2703107ProductCategory.VEGETABLES, "2000.005", 1));
+    }
+
     private static K2703107Order order(K2703107OrderItem... items) {
         return K2703107Order.restoreFromPersistence(42, new K2703107Customer(
                         7, "NIC-42", "Invoice Customer", "0771234567", "Main Street", "invoice@example.com"),

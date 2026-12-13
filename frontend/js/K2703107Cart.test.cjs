@@ -39,6 +39,18 @@ test("decrements, removes and calculates the cart subtotal", () => {
     assert.equal(cart.getSubtotalCents(), 0);
 });
 
+test("calculates cart cents without floating-point rounding", () => {
+    const cart = new K2703107Cart();
+    cart.add(product("P-1", "0.10", 3));
+    cart.setQuantity("P-1", 3);
+    cart.add(product("P-2", "0.20", 2));
+
+    assert.equal(cart.getSubtotalCents(), 50);
+    const invalidPrecisionCart = new K2703107Cart();
+    invalidPrecisionCart.add(product("P-3", "0.005", 1));
+    assert.throws(() => invalidPrecisionCart.getSubtotalCents(), /at most two decimals/);
+});
+
 test("reconciles cart contents when catalogue stock changes", () => {
     const cart = new K2703107Cart();
     cart.add(product("P-1", 10, 5));

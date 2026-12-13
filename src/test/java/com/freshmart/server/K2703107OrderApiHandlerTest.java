@@ -260,6 +260,39 @@ class K2703107OrderApiHandlerTest {
     }
 
     @Test
+    void persistedInvoiceLineAmountsReconcileWithDecimalProductTotal() throws Exception {
+        product("CENT-1", "Cent product one", K2703107ProductCategory.VEGETABLES,
+                "2000.01", 3, K2703107StockStatus.IN_STOCK);
+        product("CENT-2", "Cent product two", K2703107ProductCategory.VEGETABLES,
+                "2000.02", 3, K2703107StockStatus.IN_STOCK);
+        HttpResponse<String> placed = request("POST", "/api/orders", """
+                {"customerId":%d,"items":[
+                  {"productId":"CENT-1","quantity":1},
+                  {"productId":"CENT-2","quantity":1}],
+                 "deliveryDate":"%s","deliveryTimeSlot":"Morning"}
+                """.formatted(customer.customerId(), futureDate()));
+        assertEquals(201, placed.statusCode(), placed.body());
+        long orderId = jsonObject(placed).getAsJsonObject("order").get("orderId").getAsLong();
+
+        JsonObject invoice = jsonObject(request("GET", "/api/orders/" + orderId + "/invoice", null));
+        BigDecimal linesTotal = BigDecimal.ZERO;
+        for (var line : invoice.getAsJsonArray("items")) {
+            JsonObject item = line.getAsJsonObject();
+            BigDecimal unitPrice = item.get("unitPrice").getAsBigDecimal();
+            int quantity = item.get("quantity").getAsInt();
+            BigDecimal lineTotal = item.get("productSubtotal").getAsBigDecimal();
+            assertEquals(0, unitPrice.multiply(BigDecimal.valueOf(quantity)).compareTo(lineTotal));
+            linesTotal = linesTotal.add(lineTotal);
+        }
+
+        assertEquals(0, new BigDecimal("4000.03").compareTo(linesTotal));
+        assertEquals(0, linesTotal.compareTo(invoice.get("productTotal").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("300.00").compareTo(invoice.get("deliveryFee").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("200.00").compareTo(invoice.get("taxAmount").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("4500.03").compareTo(invoice.get("finalAmount").getAsBigDecimal()));
+    }
+
+    @Test
     void invoiceIsCreatedInsidePlacementTransactionAndDuplicateIsRejected() throws Exception {
         long orderId = placeOrder(customer.customerId(), "VEG-ORDER", 1);
         try (K2703107InvoiceRepository repository = new K2703107InvoiceRepository()) {

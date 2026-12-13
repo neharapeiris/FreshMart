@@ -32,6 +32,6 @@ public record K2703107InvoiceItem(
     public static K2703107InvoiceItem from(K2703107OrderItem item) {
         return new K2703107InvoiceItem(item.productId(), item.productName(), item.category(),
                 item.unitPrice(), item.quantity(), item.unitPrice()
-                .multiply(BigDecimal.valueOf(item.quantity())).setScale(2, java.math.RoundingMode.HALF_UP));
+                .multiply(BigDecimal.valueOf(item.quantity())));
     }
 }
