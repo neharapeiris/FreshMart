@@ -90,34 +90,35 @@
                 </div>
 
                 <section class="dashboard-view" data-page="dashboard" aria-labelledby="overview-title">
-                    <div class="section-heading stats-heading"><div><h2 id="overview-title">Overview</h2><p>Live store metrics will appear when the dashboard API is available.</p></div><span class="data-source-label"><span class="source-dot"></span> Health check only</span></div>
+                    <div class="section-heading stats-heading"><div><h2 id="overview-title">Overview</h2><p>Live product, customer, order and stock totals from FreshMart.</p></div><div class="dashboard-heading-actions"><span class="data-source-label" id="dashboard-source-status"><span class="source-dot"></span> Loading database overview</span><button class="secondary-button" id="refresh-dashboard-button" type="button">Refresh</button></div></div>
+                    <div class="dashboard-feedback" id="dashboard-feedback" role="status" aria-live="polite" hidden></div>
 
                     <div class="stats-grid">
                         <article class="stat-card">
                             <div class="stat-top"><span class="stat-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"/><path d="m4.5 8.8 7.5 4.3 7.5-4.3M12 13v8.5"/></svg></span><span class="stat-context">Catalogue</span></div>
-                            <p class="stat-label">Total products</p><div class="stat-value pending">—</div><p class="stat-footnote">Product data API not connected</p>
+                            <p class="stat-label">Total products</p><div class="stat-value pending" id="dashboard-total-products">—</div><p class="stat-footnote" id="dashboard-products-note">Loading product count…</p>
                         </article>
                         <article class="stat-card">
                             <div class="stat-top"><span class="stat-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7" r="4"/><path d="M17 11a4 4 0 0 0 0-8M21 20v-1.5a4 4 0 0 0-3-3.87"/></svg></span><span class="stat-context">People</span></div>
-                            <p class="stat-label">Total customers</p><div class="stat-value pending">—</div><p class="stat-footnote">Customer data API not connected</p>
+                            <p class="stat-label">Total customers</p><div class="stat-value pending" id="dashboard-total-customers">—</div><p class="stat-footnote" id="dashboard-customers-note">Loading customer count…</p>
                         </article>
                         <article class="stat-card">
                             <div class="stat-top"><span class="stat-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg></span><span class="stat-context">Fulfilment</span></div>
-                            <p class="stat-label">Total orders</p><div class="stat-value pending">—</div><p class="stat-footnote">Order data API not connected</p>
+                            <p class="stat-label">Total orders</p><div class="stat-value pending" id="dashboard-total-orders">—</div><p class="stat-footnote" id="dashboard-orders-note">Loading order count…</p>
                         </article>
                         <article class="stat-card">
                             <div class="stat-top"><span class="stat-icon rose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20H2L12 3.5Z"/><path d="M12 9v5M12 17.3v.1"/></svg></span><span class="stat-context">Stock health</span></div>
-                            <p class="stat-label">Out of stock</p><div class="stat-value pending">—</div><p class="stat-footnote">Inventory data API not connected</p>
+                            <p class="stat-label">Out of stock</p><div class="stat-value pending" id="dashboard-out-of-stock">—</div><p class="stat-footnote" id="dashboard-stock-note">Loading stock status…</p>
                         </article>
                     </div>
 
                     <div class="content-grid">
                         <section class="panel recent-panel" aria-labelledby="recent-orders-title">
-                            <div class="panel-header"><div><h2 id="recent-orders-title">Recent orders</h2><p>Latest activity across your store</p></div><span class="panel-count">No data</span></div>
+                            <div class="panel-header"><div><h2 id="recent-orders-title">Recent orders</h2><p id="dashboard-recent-status-summary">Latest activity across your store</p></div><span class="panel-count" id="dashboard-recent-count">Loading…</span></div>
                             <div class="table-wrap">
                                 <table>
                                     <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Amount</th></tr></thead>
-                                    <tbody><tr><td colspan="5"><div class="empty-state table-empty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg></span><strong>No order data to display</strong><p>Order records will appear when an orders API is available.</p></div></td></tr></tbody>
+                                    <tbody id="dashboard-recent-orders-body"><tr><td colspan="5"><div class="empty-state table-empty"><strong>Loading recent orders…</strong></div></td></tr></tbody>
                                 </table>
                             </div>
                         </section>
@@ -125,18 +126,23 @@
                         <section class="panel categories-panel" aria-labelledby="categories-title">
                             <div class="panel-header"><div><h2 id="categories-title">Product categories</h2><p>FreshMart catalogue groups</p></div><span class="panel-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.2 7.5-4.2M12 12v9"/></svg></span></div>
                             <ul class="category-list">
-                                <li><span class="category-symbol veg" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20c-5.5 0-8-3.4-8-7 0-3.1 2.1-5.4 5.2-6.3-.1 2.3.8 3.5 2.4 4.3-.1-2.8 1.5-5 4-6 0 3.1 2.2 4.8 2.2 8.1 0 3.8-2.3 6.9-5.8 6.9Z"/><path d="M9 17c1-2 2.3-3.4 4.6-4.8"/></svg></span><span class="category-name">Vegetables</span><span class="category-meta">Products unavailable</span></li>
-                                <li><span class="category-symbol fruit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8c-4.7-2.5-8 1-7 6 1 4.7 3.8 7 7 5.4 3.2 1.6 6-.7 7-5.4 1-5-2.3-8.5-7-6Z"/><path d="M12 8c-.4-2.8.5-4.7 3.3-5.5M12 8c-.3-2.1-1.5-3.3-3.7-3.5"/></svg></span><span class="category-name">Fruits</span><span class="category-meta">Products unavailable</span></li>
-                                <li><span class="category-symbol dairy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10l2 4v12H5V8l2-4Z"/><path d="M7 4v4h12M5.5 12h13"/></svg></span><span class="category-name">Dairy</span><span class="category-meta">Products unavailable</span></li>
-                                <li><span class="category-symbol home" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 10 8-6 8 6v10H4V10Z"/><path d="M9 20v-6h6v6M8 10h.01M12 10h.01M16 10h.01"/></svg></span><span class="category-name">Household essentials</span><span class="category-meta">Products unavailable</span></li>
+                                <li><span class="category-symbol veg" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20c-5.5 0-8-3.4-8-7 0-3.1 2.1-5.4 5.2-6.3-.1 2.3.8 3.5 2.4 4.3-.1-2.8 1.5-5 4-6 0 3.1 2.2 4.8 2.2 8.1 0 3.8-2.3 6.9-5.8 6.9Z"/><path d="M9 17c1-2 2.3-3.4 4.6-4.8"/></svg></span><span class="category-name">Vegetables</span><span class="category-meta" data-dashboard-category="VEGETABLES">Loading?</span></li>
+                                <li><span class="category-symbol fruit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8c-4.7-2.5-8 1-7 6 1 4.7 3.8 7 7 5.4 3.2 1.6 6-.7 7-5.4 1-5-2.3-8.5-7-6Z"/><path d="M12 8c-.4-2.8.5-4.7 3.3-5.5M12 8c-.3-2.1-1.5-3.3-3.7-3.5"/></svg></span><span class="category-name">Fruits</span><span class="category-meta" data-dashboard-category="FRUITS">Loading?</span></li>
+                                <li><span class="category-symbol dairy" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10l2 4v12H5V8l2-4Z"/><path d="M7 4v4h12M5.5 12h13"/></svg></span><span class="category-name">Dairy</span><span class="category-meta" data-dashboard-category="DAIRY">Loading?</span></li>
+                                <li><span class="category-symbol home" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 10 8-6 8 6v10H4V10Z"/><path d="M9 20v-6h6v6M8 10h.01M12 10h.01M16 10h.01"/></svg></span><span class="category-name">Household essentials</span><span class="category-meta" data-dashboard-category="HOUSEHOLD_ESSENTIALS">Loading?</span></li>
                             </ul>
-                            <p class="category-footnote"><span class="info-icon" aria-hidden="true">i</span> Categories are shown without product counts until catalogue data is connected.</p>
+                            <p class="category-footnote"><span class="info-icon" aria-hidden="true">i</span> Product counts include all catalogue records, including out-of-stock products.</p>
                         </section>
                     </div>
 
                     <section class="panel inventory-panel" aria-labelledby="inventory-title">
-                        <div class="panel-header"><div><h2 id="inventory-title">Inventory overview</h2><p>Stock availability across your catalogue</p></div><span class="inventory-unavailable"><span class="status-dot muted"></span> Awaiting inventory data</span></div>
-                        <div class="inventory-empty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.2 7.5-4.2M12 12v9"/></svg></span><div><strong>Inventory data is not connected yet</strong><p>This dashboard will show stock levels when an inventory API is available.</p></div></div>
+                        <div class="panel-header"><div><h2 id="inventory-title">Inventory overview</h2><p>Stock availability across your catalogue</p></div><span class="inventory-unavailable" id="dashboard-inventory-status"><span class="status-dot muted"></span> Loading inventory…</span></div>
+                        <div class="inventory-grid" id="dashboard-inventory-summary" aria-live="polite" aria-busy="true">
+                            <article class="inventory-metric"><span>In-stock products</span><strong id="dashboard-in-stock">—</strong></article>
+                            <article class="inventory-metric"><span>Low-stock products</span><strong id="dashboard-low-stock">—</strong></article>
+                            <article class="inventory-metric"><span>Out-of-stock products</span><strong id="dashboard-inventory-out-of-stock">—</strong></article>
+                            <article class="inventory-metric"><span>Total units on hand</span><strong id="dashboard-total-units">—</strong></article>
+                        </div>
                     </section>
                     <footer class="page-footer"><span>FreshMart Grocery Delivery System</span><span>Local workspace <i class="footer-dot" aria-hidden="true"></i></span></footer>
                 </section>

@@ -120,6 +120,7 @@
         }
         closeSidebar();
         closeNotifications();
+        if (viewName === "dashboard") loadDashboard();
         if (viewName === "products") loadProducts();
         if (viewName === "catalogue") loadCatalogue();
         if (viewName === "customers") loadCustomers();
@@ -297,6 +298,175 @@
         }
         return payload;
     }
+
+    const dashboardFeedback = document.querySelector("#dashboard-feedback");
+    const dashboardSourceStatus = document.querySelector("#dashboard-source-status");
+    const dashboardRecentBody = document.querySelector("#dashboard-recent-orders-body");
+    const dashboardRecentCount = document.querySelector("#dashboard-recent-count");
+    const dashboardInventorySummary = document.querySelector("#dashboard-inventory-summary");
+    let dashboardLoadVersion = 0;
+
+    function dashboardCount(value, label) {
+        if (!Number.isSafeInteger(value) || value < 0) {
+            throw new Error(`Dashboard returned an invalid ${label} count.`);
+        }
+        return value.toLocaleString();
+    }
+
+    function renderDashboardOrders(orders) {
+        dashboardRecentBody.replaceChildren();
+        if (orders.length === 0) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 5;
+            const empty = document.createElement("div");
+            empty.className = "empty-state table-empty";
+            const title = document.createElement("strong");
+            title.textContent = "No orders yet";
+            const detail = document.createElement("p");
+            detail.textContent = "New orders will appear here after checkout.";
+            empty.append(title, detail);
+            cell.append(empty);
+            row.append(cell);
+            dashboardRecentBody.append(row);
+            return;
+        }
+
+        orders.forEach((order) => {
+            const row = document.createElement("tr");
+            row.append(
+                makeCell(`#${order.orderId}`, "dashboard-order-id"),
+                makeCell(order.customerName || "Customer unavailable"),
+                makeCell(orderDateLabel(order.orderDate)),
+                makeCell(""),
+                makeCell(order.invoiceAvailable
+                    ? currencyFormatter.format(Number(order.finalAmount))
+                    : "Invoice unavailable")
+            );
+            row.cells[3].append(orderStatusBadge(order.status));
+            dashboardRecentBody.append(row);
+        });
+    }
+
+    function setDashboardUnavailable(message) {
+        dashboardFeedback.textContent = message;
+        dashboardFeedback.className = "dashboard-feedback error";
+        dashboardFeedback.hidden = false;
+        dashboardSourceStatus.lastChild.textContent = " Dashboard data unavailable";
+        ["#dashboard-total-products", "#dashboard-total-customers", "#dashboard-total-orders",
+            "#dashboard-out-of-stock", "#dashboard-in-stock", "#dashboard-low-stock",
+            "#dashboard-inventory-out-of-stock", "#dashboard-total-units"]
+            .forEach((selector) => {
+                const element = document.querySelector(selector);
+                element.textContent = "—";
+                element.classList.add("pending");
+            });
+        document.querySelector("#dashboard-products-note").textContent = "Data unavailable";
+        document.querySelector("#dashboard-customers-note").textContent = "Data unavailable";
+        document.querySelector("#dashboard-orders-note").textContent = "Order status data unavailable";
+        document.querySelector("#dashboard-stock-note").textContent = "Data unavailable";
+        document.querySelectorAll("[data-dashboard-category]")
+            .forEach((element) => { element.textContent = "Unavailable"; });
+        dashboardRecentCount.textContent = "Unavailable";
+        dashboardRecentBody.replaceChildren();
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 5;
+        const error = document.createElement("div");
+        error.className = "product-empty error";
+        error.textContent = "Recent orders could not be loaded. Use Refresh to try again.";
+        cell.append(error);
+        row.append(cell);
+        dashboardRecentBody.append(row);
+        dashboardInventorySummary.setAttribute("aria-busy", "false");
+        document.querySelector("#dashboard-inventory-status").lastChild.textContent =
+            " Inventory data unavailable";
+    }
+
+    async function loadDashboard() {
+        const requestVersion = ++dashboardLoadVersion;
+        dashboardFeedback.hidden = true;
+        dashboardSourceStatus.lastChild.textContent = " Loading database overview";
+        ["#dashboard-total-products", "#dashboard-total-customers", "#dashboard-total-orders",
+            "#dashboard-out-of-stock", "#dashboard-in-stock", "#dashboard-low-stock",
+            "#dashboard-inventory-out-of-stock", "#dashboard-total-units"]
+            .forEach((selector) => {
+                const element = document.querySelector(selector);
+                element.textContent = "…";
+                element.classList.add("pending");
+            });
+        document.querySelectorAll("[data-dashboard-category]")
+            .forEach((element) => { element.textContent = "Loading…"; });
+        document.querySelector("#dashboard-inventory-status").lastChild.textContent =
+            " Loading inventory";
+        dashboardRecentCount.textContent = "Loading…";
+        dashboardRecentBody.replaceChildren();
+        const loadingRow = document.createElement("tr");
+        const loadingCell = document.createElement("td");
+        loadingCell.colSpan = 5;
+        loadingCell.textContent = "Loading recent orders…";
+        loadingRow.append(loadingCell);
+        dashboardRecentBody.append(loadingRow);
+        dashboardInventorySummary.setAttribute("aria-busy", "true");
+
+        try {
+            const overview = await productApi("/api/dashboard/overview");
+            if (requestVersion !== dashboardLoadVersion) return;
+            const stockCounts = overview.productCountsByStockStatus;
+            const orderCounts = overview.orderCountsByStatus;
+            const categoryCounts = overview.productCountsByCategory;
+            if (!stockCounts || !orderCounts || !categoryCounts
+                    || !Array.isArray(overview.recentOrders)) {
+                throw new Error("Dashboard response is incomplete.");
+            }
+
+            const values = [
+                ["#dashboard-total-products", overview.totalProducts, "product"],
+                ["#dashboard-total-customers", overview.totalCustomers, "customer"],
+                ["#dashboard-total-orders", overview.totalOrders, "order"],
+                ["#dashboard-out-of-stock", stockCounts.OUT_OF_STOCK, "out-of-stock product"],
+                ["#dashboard-in-stock", stockCounts.IN_STOCK, "in-stock product"],
+                ["#dashboard-low-stock", stockCounts.LOW_STOCK, "low-stock product"],
+                ["#dashboard-inventory-out-of-stock", stockCounts.OUT_OF_STOCK, "out-of-stock product"],
+                ["#dashboard-total-units", overview.totalInventoryQuantity, "inventory unit"]
+            ];
+            values.forEach(([selector, value, label]) => {
+                const element = document.querySelector(selector);
+                element.textContent = dashboardCount(value, label);
+                element.classList.remove("pending");
+            });
+
+            document.querySelector("#dashboard-products-note").textContent = "Across all categories";
+            document.querySelector("#dashboard-customers-note").textContent = "Registered customer accounts";
+            const placed = dashboardCount(orderCounts.PLACED, "placed order");
+            const dispatched = dashboardCount(orderCounts.OUT_FOR_DELIVERY, "out-for-delivery order");
+            document.querySelector("#dashboard-orders-note").textContent =
+                `${placed} placed · ${dispatched} out for delivery`;
+            document.querySelector("#dashboard-stock-note").textContent = "Not available for ordering";
+            document.querySelectorAll("[data-dashboard-category]").forEach((element) => {
+                const count = dashboardCount(categoryCounts[element.dataset.dashboardCategory],
+                    "category product");
+                element.textContent = `${count} ${Number(categoryCounts[element.dataset.dashboardCategory]) === 1
+                    ? "product" : "products"}`;
+            });
+
+            const inventoryStatus = document.querySelector("#dashboard-inventory-status");
+            inventoryStatus.lastChild.textContent = " Live database stock";
+            dashboardInventorySummary.setAttribute("aria-busy", "false");
+            dashboardRecentCount.textContent = `${overview.recentOrders.length} recent`;
+            renderDashboardOrders(overview.recentOrders);
+            dashboardSourceStatus.lastChild.textContent = " Live database data";
+        } catch (error) {
+            if (requestVersion !== dashboardLoadVersion) return;
+            setDashboardUnavailable(error.message || "Dashboard data could not be loaded.");
+        }
+    }
+
+    function refreshDashboardIfVisible() {
+        if (!dashboardView.hidden) loadDashboard();
+    }
+
+    document.querySelector("#refresh-dashboard-button").addEventListener("click", loadDashboard);
 
     function makeCell(text, className = "") {
         const cell = document.createElement("td");
@@ -567,6 +737,7 @@
             productDialog.close();
             showToast(isEditing ? "Product updated." : "Product created.");
             await loadProducts();
+            refreshDashboardIfVisible();
         } catch (error) {
             showFormError(productFormError, error.message);
         } finally {
@@ -601,6 +772,7 @@
             stockDialog.close();
             showToast("Stock details updated.");
             await loadProducts();
+            refreshDashboardIfVisible();
         } catch (error) {
             showFormError(stockFormError, error.message);
         } finally {
@@ -630,6 +802,7 @@
                 });
                 showToast("Product deleted.");
                 await loadProducts();
+                refreshDashboardIfVisible();
             } catch (error) {
                 setProductFeedback(error.message, "error");
             } finally {
@@ -831,6 +1004,7 @@
             customerDialog.close();
             showToast(isEditing ? "Customer updated." : "Customer registered.");
             await loadCustomers();
+            refreshDashboardIfVisible();
         } catch (error) {
             customerFormError.textContent = error.message;
             customerFormError.hidden = false;
@@ -864,6 +1038,7 @@
             });
             showToast("Customer deleted.");
             await loadCustomers();
+            refreshDashboardIfVisible();
         } catch (error) {
             setCustomerFeedback(error.message, "error");
         } finally {
@@ -1625,6 +1800,7 @@
             await loadCatalogue();
             await loadOrders();
             await loadNotificationsForCustomer(body.customerId);
+            refreshDashboardIfVisible();
         } catch (error) {
             checkoutError.textContent = error.message;
             checkoutError.hidden = false;
@@ -1670,6 +1846,7 @@
                 setNotificationCustomerContext(customerId);
                 await loadOrders();
                 await loadNotificationsForCustomer(customerId);
+                refreshDashboardIfVisible();
             }
         } catch (error) {
             setOrdersFeedback(error.message, "error");
@@ -1912,6 +2089,7 @@
                     await loadCustomerHistory();
                     await loadOrders();
                     await loadNotificationsForCustomer(historyCustomer.customerId);
+                    refreshDashboardIfVisible();
                 } catch (error) {
                     setHistoryFeedback(error.message, "error");
                 } finally {

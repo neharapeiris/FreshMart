@@ -98,6 +98,9 @@ h1 { margin-bottom: 7px; color: #1b2d21; font-size: clamp(25px, 2.2vw, 31px); fo
 .health-pill.is-offline { border-color: #f1e3dc; color: #9b624b; background: #fffaf7; }
 .health-pill.is-offline .health-dot { background: #d98b66; }
 .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.dashboard-heading-actions { display: flex; align-items: center; gap: 12px; }
+.dashboard-feedback { margin-top: 12px; padding: 10px 12px; border: 1px solid #f0ddd6; border-radius: 8px; color: #965545; background: #fff8f5; font-size: 10px; line-height: 1.45; }
+.dashboard-feedback.error { border-color: #f0ddd6; }
 .section-heading h2, .panel-header h2 { margin: 0 0 5px; color: #29392e; font-size: 15px; font-weight: 690; letter-spacing: -.22px; }
 .section-heading p, .panel-header p { margin: 0; color: #879289; font-size: 11px; }
 .data-source-label { display: inline-flex; align-items: center; gap: 6px; color: #89958b; font-size: 10px; }
@@ -155,6 +158,12 @@ td { padding: 0; border-top: 1px solid #f0f2ef; }
 .inventory-panel { margin-top: 16px; }
 .inventory-unavailable { display: inline-flex; align-items: center; gap: 7px; color: #919c92; font-size: 9px; }
 .status-dot.muted { background: #bac3bb; }
+.inventory-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 19px 18px; }
+.inventory-metric { display: grid; min-width: 0; gap: 8px; padding: 13px 14px; border: 1px solid #edf1ec; border-radius: 9px; background: #fcfdfb; }
+.inventory-metric span { color: #879289; font-size: 9px; }
+.inventory-metric strong { color: #36493a; font-size: 18px; font-weight: 690; }
+.inventory-metric strong.pending { color: #b9c2ba; }
+.dashboard-order-id { color: #4b6852; font-weight: 650; white-space: nowrap; }
 .inventory-empty { display: flex; min-height: 112px; align-items: center; justify-content: center; gap: 13px; margin: 0 19px 18px; padding: 16px; border: 1px dashed #e2e9e1; border-radius: 10px; background: #fcfdfb; }
 .inventory-empty .empty-icon { width: 38px; height: 38px; flex: 0 0 38px; }
 .inventory-empty strong { font-size: 11px; }
@@ -530,6 +539,8 @@ td { padding: 0; border-top: 1px solid #f0f2ef; }
     .health-dot { width: 6px; height: 6px; flex-basis: 6px; }
     .stats-heading { align-items: flex-start; }
     .stats-heading > div { min-width: 0; }
+    .dashboard-heading-actions { flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+    .dashboard-heading-actions .secondary-button { min-height: 30px; padding: 0 9px; font-size: 8px; }
     .section-heading h2, .panel-header h2 { font-size: 14px; }
     .section-heading p, .panel-header p { font-size: 10px; line-height: 1.45; }
     .data-source-label { max-width: 112px; align-items: flex-start; gap: 5px; font-size: 8px; line-height: 1.4; text-align: right; }
@@ -555,8 +566,10 @@ td { padding: 0; border-top: 1px solid #f0f2ef; }
     .category-meta { max-width: 99px; font-size: 8px; }
     .category-footnote { margin: 10px 13px 13px; font-size: 8px; }
     .inventory-unavailable { max-width: 104px; justify-content: flex-end; font-size: 8px; line-height: 1.35; text-align: right; }
-    .inventory-empty { min-height: 105px; gap: 10px; margin: 0 12px 13px; padding: 12px; }
-    .inventory-empty p { font-size: 9px; }
+    .inventory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0 12px 13px; }
+    .inventory-metric { gap: 6px; padding: 10px; }
+    .inventory-metric span { font-size: 8px; }
+    .inventory-metric strong { font-size: 16px; }
     .page-footer { padding-top: 18px; font-size: 8px; }
     .notification-popover { right: -50px; }
     .products-heading { flex-wrap: wrap; align-items: center; }

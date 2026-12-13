@@ -44,6 +44,7 @@ public final class K2703107HttpServer implements AutoCloseable {
         });
         server.setExecutor(executor);
         server.createContext("/api/health", this::handleHealth);
+        server.createContext("/api/dashboard", new K2703107DashboardApiHandler());
         server.createContext("/api/products", new K2703107ProductApiHandler());
         server.createContext("/api/customers", new K2703107CustomerApiHandler());
         server.createContext("/api/catalogue", new K2703107CatalogueApiHandler());
