@@ -10,17 +10,21 @@ import com.freshmart.observer.K2703107OrderStatusObserver;
 import com.freshmart.observer.K2703107OrderStatusSubject;
 import com.freshmart.repository.K2703107NotificationRepository;
 import com.freshmart.repository.K2703107OrderRepository;
+import com.freshmart.repository.K2703107ProductRepository;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Applies State-pattern transitions and commits each transition to SQLite atomically. */
 public final class K2703107OrderLifecycleService implements AutoCloseable {
     private final Connection connection;
     private final K2703107OrderRepository orderRepository;
+    private final K2703107ProductRepository productRepository;
     private final K2703107NotificationRepository notificationRepository;
     private final K2703107OrderStatusSubject statusSubject;
     private final K2703107CustomerNotificationObserver customerNotificationObserver;
@@ -33,6 +37,7 @@ public final class K2703107OrderLifecycleService implements AutoCloseable {
     public K2703107OrderLifecycleService(Connection connection) {
         this.connection = Objects.requireNonNull(connection, "Connection is required.");
         this.orderRepository = new K2703107OrderRepository(connection);
+        this.productRepository = new K2703107ProductRepository(connection);
         this.notificationRepository = new K2703107NotificationRepository(connection);
         this.statusSubject = new K2703107OrderStatusSubject();
         this.customerNotificationObserver = new K2703107CustomerNotificationObserver();
@@ -101,6 +106,10 @@ public final class K2703107OrderLifecycleService implements AutoCloseable {
                 throw new IllegalStateException(
                         "Order status changed before this transition could be saved. Reload the order.");
             }
+            if (currentOrder.status() == K2703107OrderStatus.PLACED
+                    && updatedOrder.status() == K2703107OrderStatus.CANCELLED) {
+                restoreReservedStock(currentOrder);
+            }
             event = new K2703107OrderStatusChangeEvent(
                     currentOrder.orderId(),
                     currentOrder.customer().customerId(),
@@ -130,6 +139,27 @@ public final class K2703107OrderLifecycleService implements AutoCloseable {
         // The durable row and order status are committed before observers receive the event.
         statusSubject.notifyObservers(event);
         return updatedOrder;
+    }
+
+    private void restoreReservedStock(K2703107Order order) throws SQLException {
+        Map<String, Long> quantitiesByProduct = new LinkedHashMap<>();
+        for (var item : order.items()) {
+            quantitiesByProduct.merge(item.productId(), (long) item.quantity(), Long::sum);
+        }
+        for (Map.Entry<String, Long> entry : quantitiesByProduct.entrySet()) {
+            int quantity;
+            try {
+                quantity = Math.toIntExact(entry.getValue());
+            } catch (ArithmeticException exception) {
+                throw new IllegalStateException(
+                        "Reserved quantity for product " + entry.getKey()
+                                + " exceeds the supported inventory range.", exception);
+            }
+            if (!productRepository.restoreStock(entry.getKey(), quantity)) {
+                throw new IllegalStateException("Inventory for product " + entry.getKey()
+                        + " could not be restored; the order was not cancelled.");
+            }
+        }
     }
 
     @Override

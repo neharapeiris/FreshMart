@@ -7,7 +7,9 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Step-by-step order construction with customer, stock, and delivery validation. */
@@ -27,7 +29,7 @@ public final class K2703107OrderBuilder {
         this(customerRepository, productCatalogue, Clock.systemDefaultZone());
     }
 
-    /** Clock injection makes the same-day rule deterministic in tests. */
+    /** Clock injection makes future-delivery validation deterministic in tests. */
     public K2703107OrderBuilder(
             K2703107CustomerRepository customerRepository,
             K2703107ProductCatalogue productCatalogue,
@@ -70,18 +72,33 @@ public final class K2703107OrderBuilder {
         if (deliveryDate == null) {
             throw new IllegalStateException("Delivery date is required.");
         }
-        if (deliveryDate.equals(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("Same-day delivery is not allowed.");
+        LocalDate today = LocalDate.now(clock);
+        if (!deliveryDate.isAfter(today)) {
+            throw new IllegalArgumentException(
+                    "Delivery date must be in the future; same-day and past delivery are not allowed.");
         }
         if (deliveryTimeSlot == null || deliveryTimeSlot.isBlank()) {
             throw new IllegalStateException("Delivery time slot is required.");
         }
 
         List<K2703107OrderItem> verifiedItems = new ArrayList<>();
+        Map<String, K2703107Product> productsById = new LinkedHashMap<>();
+        Map<String, Long> requestedQuantities = new LinkedHashMap<>();
         for (K2703107OrderItem selectedItem : selectedItems) {
             K2703107Product currentProduct = productCatalogue.requireAvailableForOrder(
                     selectedItem.productId());
+            productsById.putIfAbsent(currentProduct.productId(), currentProduct);
+            requestedQuantities.merge(currentProduct.productId(),
+                    (long) selectedItem.quantity(), Long::sum);
             verifiedItems.add(new K2703107OrderItem(currentProduct, selectedItem.quantity()));
+        }
+        for (Map.Entry<String, Long> requested : requestedQuantities.entrySet()) {
+            K2703107Product product = productsById.get(requested.getKey());
+            if (requested.getValue() > product.stockQuantity()) {
+                throw new IllegalStateException("Requested quantity for product "
+                        + product.productId() + " exceeds available stock ("
+                        + product.stockQuantity() + ").");
+            }
         }
 
         return new K2703107Order(

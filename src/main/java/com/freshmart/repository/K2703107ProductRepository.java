@@ -185,6 +185,34 @@ public final class K2703107ProductRepository implements AutoCloseable {
         }
     }
 
+    /**
+     * Restores reserved order stock inside the caller's transaction. A previously
+     * out-of-stock product becomes in-stock once its quantity is positive; other
+     * existing statuses are preserved because FreshMart defines no low-stock threshold.
+     */
+    public boolean restoreStock(String productId, int quantity) throws SQLException {
+        String id = requireId(productId);
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Restoration quantity must be positive.");
+        }
+        String sql = """
+                UPDATE products
+                SET stock_quantity = stock_quantity + ?,
+                    stock_status = CASE
+                        WHEN stock_status = 'OUT_OF_STOCK' THEN 'IN_STOCK'
+                        ELSE stock_status
+                    END
+                WHERE product_id = ?
+                  AND stock_quantity <= 2147483647 - ?
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, quantity);
+            statement.setString(2, id);
+            statement.setInt(3, quantity);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     private List<K2703107Product> readProducts(PreparedStatement statement) throws SQLException {
         List<K2703107Product> products = new ArrayList<>();
         try (ResultSet resultSet = statement.executeQuery()) {

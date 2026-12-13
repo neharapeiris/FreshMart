@@ -6,11 +6,14 @@ import com.freshmart.model.K2703107Customer;
 import com.freshmart.model.K2703107Order;
 import com.freshmart.model.K2703107OrderBuilder;
 import com.freshmart.model.K2703107OrderItem;
+import com.freshmart.model.K2703107OrderStatus;
+import com.freshmart.model.K2703107OrderStatusChangeEvent;
 import com.freshmart.model.K2703107Product;
 import com.freshmart.model.K2703107ProductCategory;
 import com.freshmart.model.K2703107StockStatus;
 import com.freshmart.repository.K2703107CustomerRepository;
 import com.freshmart.repository.K2703107OrderRepository;
+import com.freshmart.repository.K2703107NotificationRepository;
 import com.freshmart.repository.K2703107ProductRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +31,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,6 +51,7 @@ class K2703107OrderPlacementServiceTest {
     private K2703107ProductRepository productRepository;
     private K2703107ProductCatalogue productCatalogue;
     private K2703107OrderRepository orderRepository;
+    private K2703107NotificationRepository notificationRepository;
     private K2703107OrderPlacementService placementService;
 
     @BeforeEach
@@ -57,7 +63,9 @@ class K2703107OrderPlacementServiceTest {
         productRepository = new K2703107ProductRepository();
         productCatalogue = new K2703107ProductCatalogue(productRepository);
         orderRepository = new K2703107OrderRepository();
-        placementService = new K2703107OrderPlacementService();
+        notificationRepository = new K2703107NotificationRepository();
+        placementService = new K2703107OrderPlacementService(
+                K2703107DatabaseConfig.getConnection(), FIXED_CLOCK);
     }
 
     @AfterEach
@@ -68,6 +76,9 @@ class K2703107OrderPlacementServiceTest {
             }
             if (orderRepository != null) {
                 orderRepository.close();
+            }
+            if (notificationRepository != null) {
+                notificationRepository.close();
             }
             if (productRepository != null) {
                 productRepository.close();
@@ -107,6 +118,60 @@ class K2703107OrderPlacementServiceTest {
         K2703107Product remaining = productRepository.findById("P-101").orElseThrow();
         assertEquals(3, remaining.stockQuantity());
         assertEquals(K2703107StockStatus.IN_STOCK, remaining.stockStatus());
+        var notifications = notificationRepository.findByCustomerId(customer.customerId());
+        assertEquals(1, notifications.size());
+        assertEquals(orderId, notifications.get(0).orderId());
+        assertEquals(K2703107OrderStatus.PLACED, notifications.get(0).newStatus());
+        assertNull(notifications.get(0).previousStatus());
+        assertTrue(notifications.get(0).message().contains("placed successfully"));
+        assertEquals(1, placementService.customerNotificationObserver().receivedEvents().size());
+        try (Connection connection = K2703107DatabaseConfig.getConnection()) {
+            connection.setAutoCommit(false);
+            K2703107NotificationRepository duplicateAttempt =
+                    new K2703107NotificationRepository(connection);
+            assertThrows(SQLException.class, () -> duplicateAttempt.saveNotification(
+                    placementService.customerNotificationObserver().receivedEvents().get(0)));
+            connection.rollback();
+        }
+    }
+
+    @Test
+    void publishesPlacedEventOnlyAfterOrderInvoiceAndNotificationCommit() throws Exception {
+        K2703107Customer customer = registerCustomer("NIC-PLACED-EVENT", "placed-event@example.com");
+        addProduct("P-102", "Carrot", K2703107ProductCategory.VEGETABLES,
+                K2703107StockStatus.IN_STOCK, 5);
+        K2703107Order order = buildOrder(customer, List.of(
+                selection("P-102", "Carrot", K2703107ProductCategory.VEGETABLES, 1)));
+        AtomicBoolean observedCommittedRows = new AtomicBoolean();
+
+        placementService.registerObserver(event -> {
+            assertEquals(K2703107OrderStatus.PLACED, event.newStatus());
+            assertNull(event.previousStatus());
+            try (Connection committedConnection = K2703107DatabaseConfig.getConnection();
+                 java.sql.PreparedStatement statement = committedConnection.prepareStatement("""
+                         SELECT (SELECT COUNT(*) FROM orders WHERE order_id = ?) AS orders_count,
+                                (SELECT COUNT(*) FROM invoices WHERE order_id = ?) AS invoices_count,
+                                (SELECT COUNT(*) FROM order_notifications
+                                 WHERE order_id = ? AND new_status = 'PLACED') AS notifications_count
+                         """)) {
+                statement.setLong(1, event.orderId());
+                statement.setLong(2, event.orderId());
+                statement.setLong(3, event.orderId());
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals(1, rows.getInt("orders_count"));
+                    assertEquals(1, rows.getInt("invoices_count"));
+                    assertEquals(1, rows.getInt("notifications_count"));
+                }
+            }
+            observedCommittedRows.set(true);
+        });
+
+        long orderId = placementService.placeOrder(order);
+
+        assertTrue(observedCommittedRows.get());
+        assertEquals(orderId, placementService.customerNotificationObserver()
+                .receivedEvents().get(0).orderId());
     }
 
     @Test
@@ -134,9 +199,10 @@ class K2703107OrderPlacementServiceTest {
     void rejectsInsufficientStock() throws SQLException {
         K2703107Customer customer = registerCustomer("NIC-LIMIT", "limit@example.com");
         addProduct("P-301", "Milk", K2703107ProductCategory.DAIRY,
-                K2703107StockStatus.IN_STOCK, 2);
+                K2703107StockStatus.IN_STOCK, 3);
         K2703107Order order = buildOrder(customer, List.of(
                 selection("P-301", "Milk", K2703107ProductCategory.DAIRY, 3)));
+        productRepository.updateStock("P-301", 2, K2703107StockStatus.IN_STOCK);
 
         assertThrows(IllegalStateException.class, () -> placementService.placeOrder(order));
         assertTrue(orderRepository.listOrdersByCustomerId(customer.customerId()).isEmpty());
@@ -153,6 +219,26 @@ class K2703107OrderPlacementServiceTest {
         productRepository.updateStock("P-401", 0, K2703107StockStatus.OUT_OF_STOCK);
 
         assertThrows(IllegalStateException.class, () -> placementService.placeOrder(order));
+        assertTrue(orderRepository.listOrdersByCustomerId(customer.customerId()).isEmpty());
+    }
+
+    @Test
+    void rejectsDeliveryDateThatPassedAfterOrderWasBuilt() throws Exception {
+        K2703107Customer customer = registerCustomer("NIC-PAST-DATE", "past-date@example.com");
+        addProduct("P-PAST-DATE", "Pear", K2703107ProductCategory.FRUITS,
+                K2703107StockStatus.IN_STOCK, 2);
+        K2703107Order order = buildOrder(customer, List.of(
+                selection("P-PAST-DATE", "Pear", K2703107ProductCategory.FRUITS, 1)));
+        Clock laterDate = Clock.fixed(
+                Instant.parse("2026-06-17T12:00:00Z"), ZoneOffset.UTC);
+
+        try (K2703107OrderPlacementService laterPlacement =
+                     new K2703107OrderPlacementService(
+                             K2703107DatabaseConfig.getConnection(), laterDate)) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> laterPlacement.placeOrder(order));
+        }
+        assertEquals(2, productRepository.findById("P-PAST-DATE").orElseThrow().stockQuantity());
         assertTrue(orderRepository.listOrdersByCustomerId(customer.customerId()).isEmpty());
     }
 
@@ -176,6 +262,8 @@ class K2703107OrderPlacementServiceTest {
                 K2703107StockStatus.IN_STOCK, 2);
         K2703107Order order = buildOrder(customer, List.of(
                 selection("P-601", "Pear", K2703107ProductCategory.FRUITS, 2)));
+        List<K2703107OrderStatusChangeEvent> publishedEvents = new ArrayList<>();
+        placementService.registerObserver(publishedEvents::add);
 
         try (Connection connection = K2703107DatabaseConfig.getConnection();
              Statement statement = connection.createStatement()) {
@@ -193,6 +281,9 @@ class K2703107OrderPlacementServiceTest {
         K2703107Product unchanged = productRepository.findById("P-601").orElseThrow();
         assertEquals(2, unchanged.stockQuantity());
         assertEquals(K2703107StockStatus.IN_STOCK, unchanged.stockStatus());
+        assertTrue(notificationRepository.findByCustomerId(customer.customerId()).isEmpty());
+        assertTrue(placementService.customerNotificationObserver().receivedEvents().isEmpty());
+        assertTrue(publishedEvents.isEmpty());
     }
 
     @Test

@@ -1,11 +1,15 @@
 package com.freshmart.server;
 
 import com.freshmart.model.K2703107Customer;
+import com.freshmart.model.K2703107CustomerNotification;
 import com.freshmart.repository.K2703107CustomerRepository;
 import com.freshmart.repository.K2703107InvoiceRepository;
+import com.freshmart.repository.K2703107NotificationRepository;
 import com.freshmart.repository.K2703107OrderRepository;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -50,6 +54,12 @@ public final class K2703107CustomerApiHandler implements HttpHandler {
                 long customerId = parseCustomerId(
                         rawId.substring(0, rawId.length() - "/invoices".length()));
                 handleCustomerInvoices(exchange, customerId);
+                return;
+            }
+            if (rawId.endsWith("/notifications")) {
+                long customerId = parseCustomerId(
+                        rawId.substring(0, rawId.length() - "/notifications".length()));
+                handleCustomerNotifications(exchange, customerId);
                 return;
             }
             long customerId = parseCustomerId(rawId);
@@ -106,6 +116,37 @@ public final class K2703107CustomerApiHandler implements HttpHandler {
                 throw new ApiException(404, "Customer was not found.");
             }
             sendInvoicesJson(exchange, 200, invoices.listByCustomerId(customerId));
+        }
+    }
+
+    private void handleCustomerNotifications(HttpExchange exchange, long customerId)
+            throws IOException, SQLException {
+        if (!"GET".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET");
+            sendError(exchange, 405, "Only GET is supported for customer notifications.");
+            return;
+        }
+        try (K2703107CustomerRepository customers = new K2703107CustomerRepository();
+             K2703107NotificationRepository notifications = new K2703107NotificationRepository()) {
+            if (customers.findById(customerId).isEmpty()) {
+                throw new ApiException(404, "Customer was not found.");
+            }
+            JsonArray response = new JsonArray();
+            for (K2703107CustomerNotification notification
+                    : notifications.findByCustomerId(customerId)) {
+                JsonObject item = new JsonObject();
+                item.addProperty("notificationId", notification.notificationId());
+                item.addProperty("orderId", notification.orderId());
+                item.addProperty("customerId", notification.customerId());
+                item.add("previousStatus", notification.previousStatus() == null
+                        ? JsonNull.INSTANCE
+                        : new com.google.gson.JsonPrimitive(notification.previousStatus().name()));
+                item.addProperty("newStatus", notification.newStatus().name());
+                item.addProperty("changedAt", notification.changedAt().toString());
+                item.addProperty("message", notification.message());
+                response.add(item);
+            }
+            sendJson(exchange, 200, response);
         }
     }
 

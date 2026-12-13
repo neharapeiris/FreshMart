@@ -34,6 +34,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -64,7 +68,8 @@ class K2703107OrderLifecycleServiceTest {
         productRepository = new K2703107ProductRepository();
         productCatalogue = new K2703107ProductCatalogue(productRepository);
         orderRepository = new K2703107OrderRepository();
-        placementService = new K2703107OrderPlacementService();
+        placementService = new K2703107OrderPlacementService(
+                com.freshmart.config.K2703107DatabaseConfig.getConnection(), FIXED_CLOCK);
         lifecycleService = new K2703107OrderLifecycleService();
         productRepository.addProduct(new K2703107Product(
                 "P-LIFECYCLE", "Lifecycle Product", K2703107ProductCategory.FRUITS,
@@ -121,6 +126,116 @@ class K2703107OrderLifecycleServiceTest {
         assertEquals(K2703107OrderStatus.CANCELLED, cancelled.status());
         assertEquals(K2703107OrderStatus.CANCELLED,
                 orderRepository.findById(orderId).orElseThrow().status());
+        assertEquals(100, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
+        assertThrows(IllegalStateException.class,
+                () -> lifecycleService.cancelOrder(orderId, customer.customerId()));
+        assertEquals(100, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
+    }
+
+    @Test
+    void cancellationRestoresOutOfStockProductAndSetsItBackInStock() throws SQLException {
+        productRepository.updateStock("P-LIFECYCLE", 1, K2703107StockStatus.IN_STOCK);
+        K2703107Customer customer = createCustomer("NIC-RESTORE-LAST", "restore-last@example.com");
+        long orderId = placeOrder(customer);
+        assertEquals(K2703107StockStatus.OUT_OF_STOCK,
+                productRepository.findById("P-LIFECYCLE").orElseThrow().stockStatus());
+
+        lifecycleService.cancelOrder(orderId, customer.customerId());
+
+        K2703107Product restored = productRepository.findById("P-LIFECYCLE").orElseThrow();
+        assertEquals(1, restored.stockQuantity());
+        assertEquals(K2703107StockStatus.IN_STOCK, restored.stockStatus());
+    }
+
+    @Test
+    void cancellationRestoresMultipleOrderProducts() throws SQLException {
+        productRepository.addProduct(new K2703107Product(
+                "P-SECOND", "Household pack", K2703107ProductCategory.HOUSEHOLD_ESSENTIALS,
+                new BigDecimal("4000.00"), 7, K2703107StockStatus.IN_STOCK));
+        K2703107Customer customer = createCustomer("NIC-MULTI-RESTORE", "multi-restore@example.com");
+        K2703107Order order = new K2703107OrderBuilder(
+                customerRepository, productCatalogue, FIXED_CLOCK)
+                .customer(customer)
+                .addProduct(productRepository.findById("P-LIFECYCLE").orElseThrow(), 2)
+                .addProduct(productRepository.findById("P-SECOND").orElseThrow(), 3)
+                .deliveryDate(ORDER_DATE.plusDays(1))
+                .deliveryTimeSlot("09:00-12:00")
+                .build();
+        long orderId = placementService.placeOrder(order);
+
+        lifecycleService.cancelOrder(orderId, customer.customerId());
+
+        assertEquals(100, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
+        assertEquals(7, productRepository.findById("P-SECOND").orElseThrow().stockQuantity());
+    }
+
+    @Test
+    void cancellationNotificationFailureRollsBackStatusAndStockRestoration() throws SQLException {
+        K2703107Customer customer = createCustomer("NIC-CANCEL-ROLLBACK", "cancel-rollback@example.com");
+        long orderId = placeOrder(customer);
+        List<K2703107OrderStatusChangeEvent> received = new ArrayList<>();
+        lifecycleService.registerObserver(received::add);
+        try (Connection connection =
+                     com.freshmart.config.K2703107DatabaseConfig.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TRIGGER fail_cancellation_notification
+                    BEFORE INSERT ON order_notifications
+                    WHEN NEW.new_status = 'CANCELLED'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'simulated cancellation notification failure');
+                    END
+                    """);
+        }
+
+        assertThrows(SQLException.class,
+                () -> lifecycleService.cancelOrder(orderId, customer.customerId()));
+
+        assertEquals(K2703107OrderStatus.PLACED,
+                orderRepository.findById(orderId).orElseThrow().status());
+        assertEquals(99, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
+        assertEquals(1, lifecycleService.getNotificationsForCustomer(customer.customerId()).size());
+        assertTrue(received.isEmpty());
+    }
+
+    @Test
+    void concurrentCancellationRequestsRestoreStockOnlyOnce() throws Exception {
+        K2703107Customer customer = createCustomer("NIC-CONCURRENT", "concurrent@example.com");
+        long orderId = placeOrder(customer);
+        CountDownLatch start = new CountDownLatch(1);
+        K2703107OrderLifecycleService otherLifecycle = new K2703107OrderLifecycleService(
+                com.freshmart.config.K2703107DatabaseConfig.getConnection());
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(() -> attemptConcurrentCancel(
+                    start, lifecycleService, orderId, customer.customerId()));
+            Future<Boolean> second = executor.submit(() -> attemptConcurrentCancel(
+                    start, otherLifecycle, orderId, customer.customerId()));
+            start.countDown();
+            assertNotEquals(first.get(), second.get(),
+                    "Exactly one cancellation request should commit.");
+        } finally {
+            executor.shutdownNow();
+            otherLifecycle.close();
+        }
+
+        assertEquals(K2703107OrderStatus.CANCELLED,
+                orderRepository.findById(orderId).orElseThrow().status());
+        assertEquals(100, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
+    }
+
+    private static boolean attemptConcurrentCancel(
+            CountDownLatch start,
+            K2703107OrderLifecycleService service,
+            long orderId,
+            long customerId) throws InterruptedException {
+        start.await();
+        try {
+            service.cancelOrder(orderId, customerId);
+            return true;
+        } catch (IllegalStateException | SQLException expectedRaceLoss) {
+            return false;
+        }
     }
 
     @Test
@@ -149,6 +264,7 @@ class K2703107OrderLifecycleServiceTest {
         assertTrue(error.getMessage().contains("OUT_FOR_DELIVERY"));
         assertEquals(K2703107OrderStatus.OUT_FOR_DELIVERY,
                 orderRepository.findById(orderId).orElseThrow().status());
+        assertEquals(99, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
     }
 
     @Test
@@ -208,6 +324,7 @@ class K2703107OrderLifecycleServiceTest {
                 () -> lifecycleService.cancelOrder(orderId, other.customerId()));
         assertEquals(K2703107OrderStatus.PLACED,
                 orderRepository.findById(orderId).orElseThrow().status());
+        assertEquals(99, productRepository.findById("P-LIFECYCLE").orElseThrow().stockQuantity());
     }
 
     @Test
@@ -219,7 +336,7 @@ class K2703107OrderLifecycleServiceTest {
             received.add(event);
             assertEquals(K2703107OrderStatus.OUT_FOR_DELIVERY,
                     orderRepository.findById(orderId).orElseThrow().status());
-            assertEquals(1, lifecycleService.getNotificationsForCustomer(customer.customerId()).size());
+            assertEquals(2, lifecycleService.getNotificationsForCustomer(customer.customerId()).size());
         };
         assertTrue(lifecycleService.registerObserver(observer));
 
@@ -235,10 +352,11 @@ class K2703107OrderLifecycleServiceTest {
 
         List<K2703107CustomerNotification> notifications =
                 lifecycleService.getNotificationsForCustomer(customer.customerId());
-        assertEquals(1, notifications.size());
+        assertEquals(2, notifications.size());
         assertEquals(event.previousStatus(), notifications.get(0).previousStatus());
         assertEquals(event.newStatus(), notifications.get(0).newStatus());
         assertEquals(event.changedAt(), notifications.get(0).changedAt());
+        assertEquals(K2703107OrderStatus.PLACED, notifications.get(1).newStatus());
         assertEquals(List.of(event),
                 lifecycleService.customerNotificationObserver()
                         .receivedEventsForCustomer(customer.customerId()));
@@ -273,7 +391,10 @@ class K2703107OrderLifecycleServiceTest {
         assertThrows(IllegalStateException.class, () -> lifecycleService.transitionOrderStatus(
                 orderId, K2703107OrderStatus.DELIVERED));
 
-        assertTrue(lifecycleService.getNotificationsForCustomer(customer.customerId()).isEmpty());
+        List<K2703107CustomerNotification> notifications =
+                lifecycleService.getNotificationsForCustomer(customer.customerId());
+        assertEquals(1, notifications.size());
+        assertEquals(K2703107OrderStatus.PLACED, notifications.get(0).newStatus());
         assertTrue(received.isEmpty());
         assertTrue(lifecycleService.customerNotificationObserver().receivedEvents().isEmpty());
     }
@@ -300,7 +421,10 @@ class K2703107OrderLifecycleServiceTest {
 
         assertEquals(K2703107OrderStatus.PLACED,
                 orderRepository.findById(orderId).orElseThrow().status());
-        assertTrue(lifecycleService.getNotificationsForCustomer(customer.customerId()).isEmpty());
+        List<K2703107CustomerNotification> notifications =
+                lifecycleService.getNotificationsForCustomer(customer.customerId());
+        assertEquals(1, notifications.size());
+        assertEquals(K2703107OrderStatus.PLACED, notifications.get(0).newStatus());
         assertTrue(received.isEmpty());
     }
 
@@ -318,12 +442,12 @@ class K2703107OrderLifecycleServiceTest {
         List<K2703107CustomerNotification> notificationsB =
                 lifecycleService.getNotificationsForCustomer(customerB.customerId());
 
-        assertEquals(1, notificationsA.size());
-        assertEquals(customerA.customerId(), notificationsA.get(0).customerId());
-        assertEquals(orderA, notificationsA.get(0).orderId());
-        assertEquals(1, notificationsB.size());
-        assertEquals(customerB.customerId(), notificationsB.get(0).customerId());
-        assertEquals(orderB, notificationsB.get(0).orderId());
+        assertEquals(2, notificationsA.size());
+        assertTrue(notificationsA.stream().allMatch(n -> n.customerId() == customerA.customerId()
+                && n.orderId() == orderA));
+        assertEquals(2, notificationsB.size());
+        assertTrue(notificationsB.stream().allMatch(n -> n.customerId() == customerB.customerId()
+                && n.orderId() == orderB));
     }
 
     @Test
@@ -347,7 +471,7 @@ class K2703107OrderLifecycleServiceTest {
         assertEquals(1, successfulObserverEvents.size());
         assertEquals(K2703107OrderStatus.OUT_FOR_DELIVERY,
                 orderRepository.findById(orderId).orElseThrow().status());
-        assertEquals(1, lifecycleService.getNotificationsForCustomer(customer.customerId()).size());
+        assertEquals(2, lifecycleService.getNotificationsForCustomer(customer.customerId()).size());
     }
 
     private K2703107Customer createCustomer(String nic, String email) throws SQLException {

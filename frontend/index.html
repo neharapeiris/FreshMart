@@ -65,7 +65,7 @@
                         </button>
                         <div class="notification-popover" id="notification-popover" hidden>
                             <div class="popover-heading"><strong>Notifications</strong><span class="quiet-label">In-app</span></div>
-                            <div class="popover-empty"><span class="empty-icon small" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></span><p>Notifications are not available yet.</p><small>They will appear here when the notification API is connected.</small></div>
+                            <div class="popover-empty"><span class="empty-icon small" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></span><p>View order updates for a customer account.</p><button class="text-button" type="button" data-open-notifications>Open notifications</button></div>
                         </div>
                     </div>
                     <span class="topbar-divider" aria-hidden="true"></span>
@@ -283,6 +283,28 @@
                         <div class="product-feedback" id="orders-feedback" role="status" aria-live="polite" hidden></div>
                         <div class="product-table-wrap">
                             <table class="orders-table"><thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Order date</th><th scope="col">Delivery</th><th scope="col">Products</th><th scope="col">Status</th><th scope="col">Product total</th><th scope="col">Actions</th></tr></thead><tbody id="orders-table-body"></tbody></table>
+                        </div>
+                    </section>
+                </section>
+
+                <section class="notifications-view" data-page="notifications" aria-labelledby="notifications-title" hidden>
+                    <div class="products-heading">
+                        <div><h2 id="notifications-title">Customer notifications</h2><p>Order status updates for the selected customer account.</p></div>
+                        <button class="icon-button refresh-button" type="button" aria-label="Refresh notifications" title="Refresh notifications" data-refresh-notifications>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
+                        </button>
+                    </div>
+                    <section class="panel notifications-panel" aria-label="Customer order notifications">
+                        <div class="notification-toolbar">
+                            <label class="filter-select"><span>Customer account</span>
+                                <select id="notifications-customer" aria-label="Select customer account">
+                                    <option value="">Choose a customer account</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="product-feedback" id="notifications-feedback" role="status" aria-live="polite" hidden></div>
+                        <div class="notification-list" id="customer-notification-list" aria-live="polite">
+                            <div class="product-empty empty"><strong>Select a customer account</strong><p>Choose an account to view its saved order updates.</p></div>
                         </div>
                     </section>
                 </section>

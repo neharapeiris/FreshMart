@@ -88,13 +88,13 @@ public final class K2703107OrderApiHandler implements HttpHandler {
             sendError(exchange, exception.status(), exception.getMessage());
         } catch (K2703107ObserverDispatchException exception) {
             sendError(exchange, 500,
-                    "The order status was committed, but observer delivery failed: "
+                    "The order change was committed, but observer delivery failed: "
                             + exception.getMessage());
         } catch (SQLException exception) {
             System.err.println("Order API database operation failed: " + exception.getMessage());
             if (exception.getMessage() != null
                     && exception.getMessage().contains("SQLITE_CONSTRAINT_TRIGGER")) {
-                sendError(exchange, 500, "The order and invoice could not be saved.");
+                sendError(exchange, 500, "The order transaction could not be completed.");
             } else if (exception.getErrorCode() == 19) {
                 sendError(exchange, 409, "The order could not be saved because related data changed.");
             } else if (exception.getErrorCode() == 5 || exception.getErrorCode() == 6) {
@@ -262,7 +262,11 @@ public final class K2703107OrderApiHandler implements HttpHandler {
             }
             try {
                 return builder.build();
-            } catch (IllegalArgumentException | IllegalStateException exception) {
+            } catch (IllegalStateException exception) {
+                int status = exception.getMessage() != null
+                        && exception.getMessage().contains("exceeds available stock") ? 409 : 400;
+                throw new ApiException(status, safeMessage(exception));
+            } catch (IllegalArgumentException exception) {
                 throw new ApiException(400, safeMessage(exception));
             }
         }

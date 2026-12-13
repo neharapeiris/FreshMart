@@ -3,6 +3,7 @@ package com.freshmart.server;
 import com.freshmart.config.K2703107DatabaseInitializer;
 import com.freshmart.config.K2703107DatabaseConfig;
 import com.freshmart.model.K2703107Customer;
+import com.freshmart.model.K2703107OrderStatus;
 import com.freshmart.model.K2703107Product;
 import com.freshmart.model.K2703107ProductCategory;
 import com.freshmart.model.K2703107StockStatus;
@@ -151,9 +152,11 @@ class K2703107OrderApiHandlerTest {
         assertEquals(409, request("POST", "/api/orders",
                 orderJson(customer.customerId(), "DAIRY-OUT", 1, futureDate(), "Morning"))
                 .statusCode());
-        assertEquals(409, request("POST", "/api/orders",
-                orderJson(customer.customerId(), "DAIRY-ORDER", 5, futureDate(), "Morning"))
-                .statusCode());
+        HttpResponse<String> insufficient = request("POST", "/api/orders",
+                orderJson(customer.customerId(), "DAIRY-ORDER", 5, futureDate(), "Morning"));
+        assertEquals(409, insufficient.statusCode());
+        assertTrue(jsonObject(insufficient).get("error").getAsString()
+                .contains("exceeds available stock"));
     }
 
     @Test
@@ -186,12 +189,20 @@ class K2703107OrderApiHandlerTest {
         assertEquals("OUT_FOR_DELIVERY", jsonObject(dispatched).getAsJsonObject("order")
                 .get("status").getAsString());
         try (K2703107NotificationRepository notifications = new K2703107NotificationRepository()) {
-            assertEquals(1, notifications.findByCustomerId(customer.customerId()).size());
+            var customerNotifications = notifications.findByCustomerId(customer.customerId());
+            assertEquals(2, customerNotifications.size());
+            assertEquals(K2703107OrderStatus.OUT_FOR_DELIVERY,
+                    customerNotifications.get(0).newStatus());
+            assertEquals(K2703107OrderStatus.PLACED,
+                    customerNotifications.get(1).newStatus());
         }
         assertEquals(409, request("PATCH", "/api/orders/" + orderId + "/status",
                 "{\"status\":\"CANCELLED\"}").statusCode());
         assertEquals(200, request("PATCH", "/api/orders/" + orderId + "/status",
                 "{\"status\":\"DELIVERED\"}").statusCode());
+        try (K2703107NotificationRepository notifications = new K2703107NotificationRepository()) {
+            assertEquals(3, notifications.findByCustomerId(customer.customerId()).size());
+        }
         assertEquals(409, request("PATCH", "/api/orders/" + orderId + "/status",
                 "{\"status\":\"PLACED\"}").statusCode());
     }

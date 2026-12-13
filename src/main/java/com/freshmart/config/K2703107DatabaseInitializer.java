@@ -174,8 +174,8 @@ public class K2703107DatabaseInitializer {
                     notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     order_id INTEGER NOT NULL,
                     customer_id INTEGER NOT NULL,
-                    previous_status TEXT NOT NULL CHECK (
-                        previous_status IN (
+                    previous_status TEXT CHECK (
+                        previous_status IS NULL OR previous_status IN (
                             'PLACED',
                             'OUT_FOR_DELIVERY',
                             'DELIVERED',
@@ -191,6 +191,7 @@ public class K2703107DatabaseInitializer {
                         )
                     ),
                     changed_at TEXT NOT NULL,
+                    message TEXT NOT NULL CHECK (length(trim(message)) > 0),
 
                     FOREIGN KEY (order_id)
                         REFERENCES orders(order_id)
@@ -200,6 +201,7 @@ public class K2703107DatabaseInitializer {
                         ON DELETE CASCADE
                 )
             """);
+            migrateOrderNotifications(connection);
 
             // Database indexes
             statement.execute("""
@@ -219,7 +221,12 @@ public class K2703107DatabaseInitializer {
 
             statement.execute("""
                 CREATE INDEX IF NOT EXISTS idx_order_notifications_customer
-                ON order_notifications(customer_id, notification_id)
+                ON order_notifications(customer_id, changed_at DESC, notification_id DESC)
+            """);
+
+            statement.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_order_notifications_order_status
+                ON order_notifications(order_id, new_status)
             """);
 
             statement.execute("""
@@ -240,6 +247,75 @@ public class K2703107DatabaseInitializer {
                     "Unable to initialize FreshMart database.",
                     exception
             );
+        }
+    }
+
+    /** Upgrades notification rows created before optional prior status and messages. */
+    private static void migrateOrderNotifications(Connection connection) throws SQLException {
+        boolean previousStatusRequired = false;
+        boolean hasMessage = false;
+        try (Statement statement = connection.createStatement();
+             java.sql.ResultSet columns = statement.executeQuery(
+                     "PRAGMA table_info(order_notifications)")) {
+            while (columns.next()) {
+                String name = columns.getString("name");
+                if ("previous_status".equals(name)) {
+                    previousStatusRequired = columns.getInt("notnull") == 1;
+                } else if ("message".equals(name)) {
+                    hasMessage = true;
+                }
+            }
+        }
+        if (!previousStatusRequired && hasMessage) return;
+
+        boolean restoreAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE order_notifications_migration (
+                        notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        order_id INTEGER NOT NULL,
+                        customer_id INTEGER NOT NULL,
+                        previous_status TEXT CHECK (previous_status IS NULL OR previous_status IN (
+                            'PLACED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'
+                        )),
+                        new_status TEXT NOT NULL CHECK (new_status IN (
+                            'PLACED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'
+                        )),
+                        changed_at TEXT NOT NULL,
+                        message TEXT NOT NULL CHECK (length(trim(message)) > 0),
+                        FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+                        FOREIGN KEY (customer_id) REFERENCES customers(customer_id) ON DELETE CASCADE
+                    )
+                    """);
+            String messageExpression = hasMessage ? "message" : "CASE new_status "
+                    + "WHEN 'PLACED' THEN 'Your order #' || order_id || ' has been placed successfully.' "
+                    + "WHEN 'OUT_FOR_DELIVERY' THEN 'Your order #' || order_id || ' is out for delivery.' "
+                    + "WHEN 'DELIVERED' THEN 'Your order #' || order_id || ' has been delivered.' "
+                    + "WHEN 'CANCELLED' THEN 'Your order #' || order_id || ' has been cancelled.' END";
+            statement.execute("""
+                    INSERT INTO order_notifications_migration
+                        (notification_id, order_id, customer_id, previous_status,
+                         new_status, changed_at, message)
+                    SELECT notification_id, order_id, customer_id, previous_status,
+                           new_status, changed_at, %s
+                    FROM order_notifications
+                    """.formatted(messageExpression));
+            statement.execute("DROP TABLE order_notifications");
+            statement.execute("ALTER TABLE order_notifications_migration "
+                    + "RENAME TO order_notifications");
+            connection.commit();
+        } catch (SQLException failure) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackFailure) {
+                failure.addSuppressed(rollbackFailure);
+            }
+            throw failure;
+        } finally {
+            if (restoreAutoCommit && !connection.isClosed()) {
+                connection.setAutoCommit(true);
+            }
         }
     }
 }

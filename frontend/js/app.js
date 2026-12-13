@@ -8,6 +8,7 @@
     const catalogueView = document.querySelector('[data-page="catalogue"]');
     const customersView = document.querySelector('[data-page="customers"]');
     const ordersView = document.querySelector('[data-page="orders"]');
+    const notificationsView = document.querySelector('[data-page="notifications"]');
     const placeholderView = document.querySelector('[data-page="placeholder"]');
     const placeholderTitle = document.querySelector("#placeholder-title");
     const placeholderDescription = document.querySelector("#placeholder-description");
@@ -47,7 +48,7 @@
         },
         notifications: {
             title: "Notifications",
-            description: "Customer notifications will appear when notification data is available."
+            description: "Review saved order status updates for a selected customer account."
         },
         settings: {
             title: "Settings",
@@ -90,13 +91,15 @@
         catalogueView.hidden = viewName !== "catalogue";
         customersView.hidden = viewName !== "customers";
         ordersView.hidden = viewName !== "orders";
+        notificationsView.hidden = viewName !== "notifications";
         placeholderView.hidden = viewName === "dashboard"
             || viewName === "products" || viewName === "catalogue"
-            || viewName === "customers" || viewName === "orders";
+            || viewName === "customers" || viewName === "orders"
+            || viewName === "notifications";
 
         if (viewName !== "dashboard" && viewName !== "products"
                 && viewName !== "catalogue" && viewName !== "customers"
-                && viewName !== "orders") {
+                && viewName !== "orders" && viewName !== "notifications") {
             placeholderTitle.textContent = `${view.title} is not connected yet`;
             placeholderDescription.textContent =
                 "The backend currently provides a health check only. No store records are being displayed here.";
@@ -121,6 +124,7 @@
         if (viewName === "catalogue") loadCatalogue();
         if (viewName === "customers") loadCustomers();
         if (viewName === "orders") loadOrders();
+        if (viewName === "notifications") loadNotifications();
     }
 
     navItems.forEach((item) => {
@@ -143,6 +147,10 @@
         const isOpening = notificationPopover.hidden;
         notificationPopover.hidden = !isOpening;
         notificationToggle.setAttribute("aria-expanded", String(isOpening));
+    });
+
+    document.querySelector("[data-open-notifications]").addEventListener("click", () => {
+        selectView("notifications");
     });
 
     document.addEventListener("click", (event) => {
@@ -1143,6 +1151,8 @@
     let quotedOrderSignature = "";
     let orderLoadVersion = 0;
     let historyCustomer = null;
+    let selectedNotificationCustomerId = "";
+    let notificationLoadVersion = 0;
     const orderTableBody = document.querySelector("#orders-table-body");
     const ordersFeedback = document.querySelector("#orders-feedback");
     const orderStatusFilter = document.querySelector("#order-status-filter");
@@ -1151,6 +1161,9 @@
     const customerHistoryList = document.querySelector("#customer-history-list");
     const customerInvoiceList = document.querySelector("#customer-invoice-list");
     const customerHistoryFeedback = document.querySelector("#customer-history-feedback");
+    const notificationCustomerSelect = document.querySelector("#notifications-customer");
+    const notificationList = document.querySelector("#customer-notification-list");
+    const notificationsFeedback = document.querySelector("#notifications-feedback");
     const invoiceDialog = document.querySelector("#invoice-dialog");
     const invoiceContent = document.querySelector("#invoice-content");
     let currentOrderDetailId = null;
@@ -1163,6 +1176,155 @@
             CANCELLED: "Cancelled"
         })[status] || status;
     }
+
+    function setNotificationsFeedback(message, state = "info") {
+        notificationsFeedback.textContent = message;
+        notificationsFeedback.className = `product-feedback ${state}`;
+        notificationsFeedback.hidden = !message;
+    }
+
+    function notificationEmptyState(title, detail, state = "empty") {
+        const empty = document.createElement("div");
+        empty.className = `product-empty ${state}`;
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        const description = document.createElement("p");
+        description.textContent = detail;
+        empty.append(heading, description);
+        return empty;
+    }
+
+    function formatNotificationDate(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return value || "Date unavailable";
+        return new Intl.DateTimeFormat("en-LK", {
+            dateStyle: "medium",
+            timeStyle: "short"
+        }).format(date);
+    }
+
+    function renderNotification(notification) {
+        const card = document.createElement("article");
+        card.className = "customer-notification-card";
+        const icon = document.createElement("span");
+        icon.className = "customer-notification-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = "•";
+        const content = document.createElement("div");
+        content.className = "customer-notification-content";
+        const message = document.createElement("strong");
+        message.textContent = notification.message;
+        const details = document.createElement("p");
+        details.textContent = `Order #${notification.orderId} · ${orderStatusLabel(notification.newStatus)}`;
+        const date = document.createElement("time");
+        date.dateTime = notification.changedAt;
+        date.textContent = formatNotificationDate(notification.changedAt);
+        content.append(message, details, date);
+        card.append(icon, content);
+        return card;
+    }
+
+    function setNotificationCustomerContext(customerId) {
+        selectedNotificationCustomerId = customerId ? String(customerId) : "";
+        if ([...notificationCustomerSelect.options]
+                .some((option) => option.value === selectedNotificationCustomerId)) {
+            notificationCustomerSelect.value = selectedNotificationCustomerId;
+        }
+    }
+
+    async function loadNotifications() {
+        const version = ++notificationLoadVersion;
+        setNotificationsFeedback("Loading customer accounts…", "loading");
+        notificationList.replaceChildren(notificationEmptyState(
+            "Loading notifications", "Retrieving customer accounts and order updates.", "loading"));
+        try {
+            const customers = await productApi("/api/customers");
+            if (version !== notificationLoadVersion) return;
+            if (!Array.isArray(customers)) {
+                throw new Error("The customer API returned an unexpected response.");
+            }
+            checkoutCustomers = customers;
+            const selectedId = selectedNotificationCustomerId;
+            notificationCustomerSelect.replaceChildren(new Option(
+                customers.length ? "Choose a customer account" : "No customer accounts", ""));
+            customers.forEach((customer) => notificationCustomerSelect.append(new Option(
+                `${customer.fullName} · ${customer.nic} (ID ${customer.customerId})`,
+                String(customer.customerId))));
+            if (customers.some((customer) => String(customer.customerId) === selectedId)) {
+                notificationCustomerSelect.value = selectedId;
+            } else {
+                selectedNotificationCustomerId = "";
+            }
+            if (!notificationCustomerSelect.value) {
+                notificationList.replaceChildren(notificationEmptyState(
+                    customers.length ? "Select a customer account" : "No customer accounts",
+                    customers.length
+                        ? "Choose an account to view its saved order updates."
+                        : "Register a customer before viewing order notifications."));
+                setNotificationsFeedback("");
+                return;
+            }
+            await loadNotificationsForCustomer(notificationCustomerSelect.value, version);
+        } catch (error) {
+            if (version !== notificationLoadVersion) return;
+            notificationList.replaceChildren(notificationEmptyState(
+                "Could not load notifications", error.message, "error"));
+            setNotificationsFeedback(error.message, "error");
+        }
+    }
+
+    async function loadNotificationsForCustomer(customerId, parentVersion = null) {
+        if (!customerId) return;
+        const version = parentVersion ?? ++notificationLoadVersion;
+        selectedNotificationCustomerId = String(customerId);
+        setNotificationsFeedback("Loading order notifications…", "loading");
+        notificationList.replaceChildren(notificationEmptyState(
+            "Loading notifications", "Fetching saved order updates.", "loading"));
+        try {
+            const notifications = await productApi(
+                `/api/customers/${encodeURIComponent(customerId)}/notifications`);
+            if (version !== notificationLoadVersion) return;
+            if (!Array.isArray(notifications)) {
+                throw new Error("The notifications API returned an unexpected response.");
+            }
+            if (notifications.some((notification) =>
+                String(notification.customerId) !== String(customerId))) {
+                throw new Error("The notifications API returned another customer’s data.");
+            }
+            notificationList.replaceChildren();
+            if (notifications.length === 0) {
+                notificationList.append(notificationEmptyState(
+                    "No order updates yet", "Status notifications for this customer will appear here."));
+            } else {
+                notifications.forEach((notification) =>
+                    notificationList.append(renderNotification(notification)));
+            }
+            setNotificationsFeedback(`${notifications.length} ${notifications.length === 1
+                ? "notification" : "notifications"} loaded.`, "success");
+        } catch (error) {
+            if (version !== notificationLoadVersion) return;
+            notificationList.replaceChildren(notificationEmptyState(
+                "Could not load notifications", error.message, "error"));
+            setNotificationsFeedback(error.message, "error");
+        }
+    }
+
+    notificationCustomerSelect.addEventListener("change", () => {
+        setNotificationCustomerContext(notificationCustomerSelect.value);
+        if (selectedNotificationCustomerId) {
+            loadNotificationsForCustomer(selectedNotificationCustomerId);
+        } else {
+            notificationList.replaceChildren(notificationEmptyState(
+                "Select a customer account", "Choose an account to view its saved order updates."));
+            setNotificationsFeedback("");
+        }
+    });
+    document.querySelector("[data-refresh-notifications]").addEventListener("click", loadNotifications);
+    checkoutCustomerSelect.addEventListener("change", () => {
+        if (checkoutCustomerSelect.value) {
+            setNotificationCustomerContext(checkoutCustomerSelect.value);
+        }
+    });
 
     function orderDateLabel(value) {
         if (!value) return "—";
@@ -1454,6 +1616,7 @@
                 body: JSON.stringify(body)
             });
             const orderId = response.order.orderId;
+            setNotificationCustomerContext(body.customerId);
             checkoutDialog.close();
             checkoutForm.reset();
             shoppingCart.clear();
@@ -1461,6 +1624,7 @@
             showToast(`Order #${orderId} placed successfully.`);
             await loadCatalogue();
             await loadOrders();
+            await loadNotificationsForCustomer(body.customerId);
         } catch (error) {
             checkoutError.textContent = error.message;
             checkoutError.hidden = false;
@@ -1502,7 +1666,10 @@
                     body: JSON.stringify({ status: button.dataset.nextStatus })
                 });
                 showToast(`Order #${orderId} updated to ${orderStatusLabel(response.order.status)}.`);
+                const customerId = response.order.customer.customerId;
+                setNotificationCustomerContext(customerId);
                 await loadOrders();
+                await loadNotificationsForCustomer(customerId);
             }
         } catch (error) {
             setOrdersFeedback(error.message, "error");
@@ -1521,6 +1688,7 @@
 
     async function openCustomerHistory(customer) {
         historyCustomer = customer;
+        setNotificationCustomerContext(customer.customerId);
         document.querySelector("#customer-history-title").textContent = `${customer.fullName}’s orders`;
         document.querySelector("#customer-history-subtitle").textContent =
             `Customer ID ${customer.customerId} · ${customer.nic}`;
@@ -1740,8 +1908,10 @@
                         body: JSON.stringify({ customerId: historyCustomer.customerId })
                     });
                     showToast(`Order #${order.orderId} cancelled.`);
+                    setNotificationCustomerContext(historyCustomer.customerId);
                     await loadCustomerHistory();
                     await loadOrders();
+                    await loadNotificationsForCustomer(historyCustomer.customerId);
                 } catch (error) {
                     setHistoryFeedback(error.message, "error");
                 } finally {

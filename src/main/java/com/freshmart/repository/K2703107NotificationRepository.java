@@ -35,15 +35,20 @@ public final class K2703107NotificationRepository implements AutoCloseable {
         }
         String sql = """
                 INSERT INTO order_notifications
-                    (order_id, customer_id, previous_status, new_status, changed_at)
-                VALUES (?, ?, ?, ?, ?)
+                    (order_id, customer_id, previous_status, new_status, changed_at, message)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, event.orderId());
             statement.setLong(2, event.customerId());
-            statement.setString(3, event.previousStatus().name());
+            if (event.previousStatus() == null) {
+                statement.setNull(3, java.sql.Types.VARCHAR);
+            } else {
+                statement.setString(3, event.previousStatus().name());
+            }
             statement.setString(4, event.newStatus().name());
             statement.setString(5, event.changedAt().toString());
+            statement.setString(6, event.message());
             statement.executeUpdate();
         }
     }
@@ -55,24 +60,25 @@ public final class K2703107NotificationRepository implements AutoCloseable {
         }
         String sql = """
                 SELECT notification_id, order_id, customer_id,
-                       previous_status, new_status, changed_at
+                       previous_status, new_status, changed_at, message
                 FROM order_notifications
                 WHERE customer_id = ?
-                ORDER BY notification_id
+                ORDER BY julianday(changed_at) DESC, notification_id DESC
                 """;
         List<K2703107CustomerNotification> notifications = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, customerId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
+                    String previousStatus = resultSet.getString("previous_status");
                     notifications.add(new K2703107CustomerNotification(
                             resultSet.getLong("notification_id"),
                             resultSet.getLong("order_id"),
                             resultSet.getLong("customer_id"),
-                            K2703107OrderStatus.valueOf(
-                                    resultSet.getString("previous_status")),
+                            previousStatus == null ? null : K2703107OrderStatus.valueOf(previousStatus),
                             K2703107OrderStatus.valueOf(resultSet.getString("new_status")),
-                            Instant.parse(resultSet.getString("changed_at"))));
+                            Instant.parse(resultSet.getString("changed_at")),
+                            resultSet.getString("message")));
                 }
             }
         }

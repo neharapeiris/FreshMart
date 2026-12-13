@@ -3,7 +3,10 @@ package com.freshmart.server;
 import com.freshmart.config.K2703107DatabaseConfig;
 import com.freshmart.config.K2703107DatabaseInitializer;
 import com.freshmart.model.K2703107Customer;
+import com.freshmart.model.K2703107OrderStatus;
+import com.freshmart.model.K2703107OrderStatusChangeEvent;
 import com.freshmart.repository.K2703107CustomerRepository;
+import com.freshmart.repository.K2703107NotificationRepository;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -22,6 +25,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -193,6 +198,89 @@ class K2703107CustomerApiHandlerTest {
         assertEquals(400, request("GET", "/api/customers/not-a-number", null).statusCode());
         assertEquals(400, request("GET", "/api/customers?unknown=x", null).statusCode());
         assertEquals(400, request("GET", "/api/customers?search=a&search=b", null).statusCode());
+    }
+
+    @Test
+    void listsOnlyCustomerNotificationsNewestFirstAndHandlesEmptyOrInvalidCustomers()
+            throws Exception {
+        K2703107Customer customerA = registerSampleCustomer();
+        K2703107Customer customerB = repository.registerCustomer(new K2703107Customer(
+                "NIC-OTHER", "Other Customer", "071 222 3344", "Kandy", "other@example.com"));
+        K2703107Customer customerC = repository.registerCustomer(new K2703107Customer(
+                "NIC-EMPTY", "Empty Customer", "071 333 4455", "Galle", "empty@example.com"));
+        long olderOrder = createOrder(customerA.customerId());
+        long newerOrder = createOrder(customerA.customerId());
+        long otherOrder = createOrder(customerB.customerId());
+        saveNotification(new K2703107OrderStatusChangeEvent(
+                olderOrder, customerA.customerId(), null, K2703107OrderStatus.PLACED,
+                Instant.parse("2026-01-01T10:00:00Z")));
+        saveNotification(new K2703107OrderStatusChangeEvent(
+                newerOrder, customerA.customerId(), K2703107OrderStatus.PLACED,
+                K2703107OrderStatus.OUT_FOR_DELIVERY,
+                Instant.parse("2026-01-02T10:00:00Z")));
+        saveNotification(new K2703107OrderStatusChangeEvent(
+                otherOrder, customerB.customerId(), null, K2703107OrderStatus.PLACED,
+                Instant.parse("2026-01-03T10:00:00Z")));
+
+        String endpoint = "/api/customers/" + customerA.customerId() + "/notifications";
+        HttpResponse<String> response = request("GET", endpoint, null);
+
+        assertEquals(200, response.statusCode());
+        JsonArray notifications = jsonArray(response);
+        assertEquals(2, notifications.size());
+        assertEquals(newerOrder, notifications.get(0).getAsJsonObject()
+                .get("orderId").getAsLong());
+        assertEquals(customerA.customerId(), notifications.get(0).getAsJsonObject()
+                .get("customerId").getAsLong());
+        assertTrue(notifications.get(0).getAsJsonObject().get("message").getAsString()
+                .contains("out for delivery"));
+        assertTrue(notifications.get(0).getAsJsonObject().has("changedAt"));
+        assertEquals(olderOrder, notifications.get(1).getAsJsonObject()
+                .get("orderId").getAsLong());
+
+        HttpResponse<String> customerBResponse = request("GET", "/api/customers/"
+                + customerB.customerId() + "/notifications", null);
+        assertEquals(200, customerBResponse.statusCode());
+        JsonArray customerBNotifications = jsonArray(customerBResponse);
+        assertEquals(1, customerBNotifications.size());
+        assertEquals(otherOrder, customerBNotifications.get(0).getAsJsonObject()
+                .get("orderId").getAsLong());
+        assertEquals(0, jsonArray(request("GET", "/api/customers/" + customerC.customerId()
+                + "/notifications", null)).size());
+        assertEquals(404, request("GET", "/api/customers/999/notifications", null).statusCode());
+        assertEquals(400, request("GET", "/api/customers/not-a-number/notifications", null)
+                .statusCode());
+        assertEquals(405, request("POST", endpoint, "{}").statusCode());
+    }
+
+    private long createOrder(long customerId) throws Exception {
+        try (Connection connection = K2703107DatabaseConfig.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     INSERT INTO orders
+                         (customer_id, delivery_date, delivery_time_slot, order_status)
+                     VALUES (?, '2026-12-20', '09:00-12:00', 'PLACED')
+                     """, Statement.RETURN_GENERATED_KEYS)) {
+            statement.setLong(1, customerId);
+            statement.executeUpdate();
+            try (var keys = statement.getGeneratedKeys()) {
+                assertTrue(keys.next());
+                return keys.getLong(1);
+            }
+        }
+    }
+
+    private void saveNotification(K2703107OrderStatusChangeEvent event) throws Exception {
+        try (Connection connection = K2703107DatabaseConfig.getConnection()) {
+            connection.setAutoCommit(false);
+            try (K2703107NotificationRepository notifications =
+                         new K2703107NotificationRepository(connection)) {
+                notifications.saveNotification(event);
+                connection.commit();
+            } catch (Exception failure) {
+                connection.rollback();
+                throw failure;
+            }
+        }
     }
 
     private K2703107Customer registerSampleCustomer() throws Exception {

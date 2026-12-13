@@ -146,6 +146,65 @@ class K2703107OrderBuilderTest {
                 .deliveryDate(ORDER_DATE)
                 .deliveryTimeSlot("09:00-12:00")
                 .build());
+        IllegalArgumentException yesterday = assertThrows(IllegalArgumentException.class,
+                () -> builder().customer(customer)
+                        .addProduct(product, 1)
+                        .deliveryDate(ORDER_DATE.minusDays(1))
+                        .deliveryTimeSlot("09:00-12:00")
+                        .build());
+        assertTrue(yesterday.getMessage().contains("future"));
+    }
+
+    @Test
+    void acceptsTomorrowAndLaterDeliveryDates() throws SQLException {
+        K2703107Customer customer = registerCustomer();
+        K2703107Product product = addProduct("P-FUTURE", "Onion",
+                K2703107ProductCategory.VEGETABLES, K2703107StockStatus.IN_STOCK, 5);
+
+        K2703107Order tomorrow = builder().customer(customer).addProduct(product, 1)
+                .deliveryDate(ORDER_DATE.plusDays(1)).deliveryTimeSlot("09:00-12:00").build();
+        K2703107Order later = builder().customer(customer).addProduct(product, 1)
+                .deliveryDate(ORDER_DATE.plusDays(30)).deliveryTimeSlot("09:00-12:00").build();
+
+        assertEquals(ORDER_DATE.plusDays(1), tomorrow.deliveryDate());
+        assertEquals(ORDER_DATE.plusDays(30), later.deliveryDate());
+    }
+
+    @Test
+    void acceptsQuantityEqualToAvailableStock() throws SQLException {
+        K2703107Customer customer = registerCustomer();
+        K2703107Product product = addProduct("P-EQUAL", "Apple",
+                K2703107ProductCategory.FRUITS, K2703107StockStatus.IN_STOCK, 5);
+
+        K2703107Order order = builder().customer(customer).addProduct(product, 5)
+                .deliveryDate(ORDER_DATE.plusDays(1)).deliveryTimeSlot("09:00-12:00").build();
+
+        assertEquals(5, order.items().get(0).quantity());
+    }
+
+    @Test
+    void rejectsQuantityGreaterThanAvailableStock() throws SQLException {
+        K2703107Customer customer = registerCustomer();
+        K2703107Product product = addProduct("P-OVER", "Apple",
+                K2703107ProductCategory.FRUITS, K2703107StockStatus.IN_STOCK, 5);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> builder().customer(customer).addProduct(product, 6)
+                        .deliveryDate(ORDER_DATE.plusDays(1))
+                        .deliveryTimeSlot("09:00-12:00").build());
+
+        assertTrue(failure.getMessage().contains("exceeds available stock"));
+    }
+
+    @Test
+    void checksAggregateQuantitiesWhenSameProductIsAddedMoreThanOnce() throws SQLException {
+        K2703107Customer customer = registerCustomer();
+        K2703107Product product = addProduct("P-DUPLICATE", "Apple",
+                K2703107ProductCategory.FRUITS, K2703107StockStatus.IN_STOCK, 5);
+
+        assertThrows(IllegalStateException.class, () -> builder().customer(customer)
+                .addProduct(product, 3).addProduct(product, 3)
+                .deliveryDate(ORDER_DATE.plusDays(1)).deliveryTimeSlot("09:00-12:00").build());
     }
 
     @Test
@@ -170,21 +229,21 @@ class K2703107OrderBuilderTest {
     void buildsOrderWithMultipleProducts() throws SQLException {
         K2703107Customer customer = registerCustomer();
         K2703107Product apples = addProduct("F-601", "Apple",
-                K2703107ProductCategory.FRUITS, K2703107StockStatus.IN_STOCK, 5);
+                K2703107ProductCategory.FRUITS, K2703107StockStatus.IN_STOCK, 2);
         K2703107Product milk = addProduct("D-602", "Milk",
                 K2703107ProductCategory.DAIRY, K2703107StockStatus.IN_STOCK, 5);
 
         K2703107Order order = builder()
                 .customer(customer)
-                .addProduct(apples, 3)
-                .addProduct(milk, 2)
+                .addProduct(apples, 2)
+                .addProduct(milk, 4)
                 .deliveryDate(ORDER_DATE.plusDays(2))
                 .deliveryTimeSlot("13:00-16:00")
                 .build();
 
         assertEquals(2, order.items().size());
-        assertEquals(3, order.items().get(0).quantity());
-        assertEquals(2, order.items().get(1).quantity());
+        assertEquals(2, order.items().get(0).quantity());
+        assertEquals(4, order.items().get(1).quantity());
         assertThrows(UnsupportedOperationException.class,
                 () -> order.items().add(new K2703107OrderItem(apples, 1)));
     }
