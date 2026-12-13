@@ -24,35 +24,21 @@
     const views = {
         dashboard: {
             title: "Dashboard",
-            description: "A clear view of your grocery delivery operations."
         },
         products: {
             title: "Products",
-            description: "Manage product details, pricing, and stock availability."
         },
         catalogue: {
             title: "Shop catalogue",
-            description: "Browse products and prepare a stock-aware shopping cart."
         },
         customers: {
             title: "Customers",
-            description: "Register and maintain FreshMart customer accounts."
         },
         orders: {
             title: "Orders",
-            description: "Review and update order status through the permitted lifecycle."
-        },
-        inventory: {
-            title: "Inventory",
-            description: "Stock information will appear when inventory data is available."
         },
         notifications: {
             title: "Notifications",
-            description: "Review saved order status updates for a selected customer account."
-        },
-        settings: {
-            title: "Settings",
-            description: "Store settings are not connected to the backend yet."
         }
     };
 
@@ -185,38 +171,6 @@
         showToast("Administrator profile options are not connected yet.");
     });
 
-    async function checkBackend() {
-        const statusPill = document.querySelector("#health-status");
-        const statusText = statusPill.querySelector("[data-health-text]");
-
-        try {
-            const response = await fetch("/api/health", {
-                method: "GET",
-                headers: { Accept: "application/json" },
-                cache: "no-store"
-            });
-            if (!response.ok) throw new Error("Health endpoint did not return success.");
-
-            const health = await response.json();
-            if (health.status !== "UP" || health.application !== "FreshMart") {
-                throw new Error("Unexpected health response.");
-            }
-
-            statusPill.classList.remove("is-checking", "is-offline");
-            statusPill.classList.add("is-online");
-            statusText.textContent = "Backend connected";
-        } catch {
-            statusPill.classList.remove("is-checking", "is-online");
-            statusPill.classList.add("is-offline");
-            statusText.textContent = "Backend unavailable";
-        }
-    }
-
-    checkBackend();
-    document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") checkBackend();
-    });
-
     // Product management uses only the product API exposed by the Java server.
     const productTableBody = document.querySelector("#product-table-body");
     const productFeedback = document.querySelector("#product-feedback");
@@ -300,7 +254,6 @@
     }
 
     const dashboardFeedback = document.querySelector("#dashboard-feedback");
-    const dashboardSourceStatus = document.querySelector("#dashboard-source-status");
     const dashboardRecentBody = document.querySelector("#dashboard-recent-orders-body");
     const dashboardRecentCount = document.querySelector("#dashboard-recent-count");
     const dashboardInventorySummary = document.querySelector("#dashboard-inventory-summary");
@@ -352,7 +305,6 @@
         dashboardFeedback.textContent = message;
         dashboardFeedback.className = "dashboard-feedback error";
         dashboardFeedback.hidden = false;
-        dashboardSourceStatus.lastChild.textContent = " Dashboard data unavailable";
         ["#dashboard-total-products", "#dashboard-total-customers", "#dashboard-total-orders",
             "#dashboard-out-of-stock", "#dashboard-in-stock", "#dashboard-low-stock",
             "#dashboard-inventory-out-of-stock", "#dashboard-total-units"]
@@ -379,14 +331,11 @@
         row.append(cell);
         dashboardRecentBody.append(row);
         dashboardInventorySummary.setAttribute("aria-busy", "false");
-        document.querySelector("#dashboard-inventory-status").lastChild.textContent =
-            " Inventory data unavailable";
     }
 
     async function loadDashboard() {
         const requestVersion = ++dashboardLoadVersion;
         dashboardFeedback.hidden = true;
-        dashboardSourceStatus.lastChild.textContent = " Loading database overview";
         ["#dashboard-total-products", "#dashboard-total-customers", "#dashboard-total-orders",
             "#dashboard-out-of-stock", "#dashboard-in-stock", "#dashboard-low-stock",
             "#dashboard-inventory-out-of-stock", "#dashboard-total-units"]
@@ -397,8 +346,6 @@
             });
         document.querySelectorAll("[data-dashboard-category]")
             .forEach((element) => { element.textContent = "Loading…"; });
-        document.querySelector("#dashboard-inventory-status").lastChild.textContent =
-            " Loading inventory";
         dashboardRecentCount.textContent = "Loading…";
         dashboardRecentBody.replaceChildren();
         const loadingRow = document.createElement("tr");
@@ -450,12 +397,9 @@
                     ? "product" : "products"}`;
             });
 
-            const inventoryStatus = document.querySelector("#dashboard-inventory-status");
-            inventoryStatus.lastChild.textContent = " Live database stock";
             dashboardInventorySummary.setAttribute("aria-busy", "false");
             dashboardRecentCount.textContent = `${overview.recentOrders.length} recent`;
             renderDashboardOrders(overview.recentOrders);
-            dashboardSourceStatus.lastChild.textContent = " Live database data";
         } catch (error) {
             if (requestVersion !== dashboardLoadVersion) return;
             setDashboardUnavailable(error.message || "Dashboard data could not be loaded.");

@@ -21,8 +21,7 @@
                 <span class="brand-copy"><strong>FreshMart</strong><small>Grocery delivery</small></span>
             </a>
 
-            <div class="nav-label">Workspace</div>
-            <nav class="side-nav" aria-label="Workspace">
+            <nav class="side-nav" aria-label="Primary navigation">
                 <a class="nav-link is-active" href="#dashboard" data-view="dashboard" aria-current="page">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
                     <span>Dashboard</span>
@@ -31,16 +30,8 @@
                 <a class="nav-link" href="#catalogue" data-view="catalogue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"/><path d="M8 12h8M9 15.5h6"/></svg><span>Shop catalogue</span></a>
                 <a class="nav-link" href="#customers" data-view="customers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7" r="4"/><path d="M17 11a4 4 0 0 0 0-8M21 20v-1.5a4 4 0 0 0-3-3.87"/></svg><span>Customers</span></a>
                 <a class="nav-link" href="#orders" data-view="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 9h6M9 13h6"/></svg><span>Orders</span></a>
-                <a class="nav-link" href="#inventory" data-view="inventory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4.5 7.8 12 12l7.5-4.2M12 12v8.5"/><path d="M8 5.3 16 10"/></svg><span>Inventory</span></a>
                 <a class="nav-link" href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg><span>Notifications</span><span class="nav-dot" aria-hidden="true"></span></a>
             </nav>
-
-            <div class="sidebar-bottom">
-                <div class="nav-label">Manage</div>
-                <a class="nav-link" href="#settings" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1.5 2.6-1.4-.5a2 2 0 0 0-2.1.8l-.7 1.2h-3l-.4-1.4a2 2 0 0 0-1.8-1.4l-1.5.2-1.5-2.6 1-1a2 2 0 0 0 0-2.2l-1-1 1.5-2.6 1.5.2a2 2 0 0 0 1.8-1.4l.4-1.4h3l.7 1.2a2 2 0 0 0 2.1.8l1.4-.5 1.5 2.6-1.1.9a2 2 0 0 0-.1 2.3Z" transform="translate(-1 -1)"/></svg><span>Settings</span></a>
-                <div class="sidebar-note"><span class="note-icon" aria-hidden="true">✦</span><div><strong>Fresh ideas, fresh food.</strong><p>Your store workspace in one place.</p></div></div>
-                <div class="sidebar-footer">FreshMart <span>·</span> Local workspace</div>
-            </div>
         </aside>
 
         <div class="sidebar-scrim" data-close-sidebar></div>
@@ -80,17 +71,13 @@
             <main id="main-content" class="main-content">
                 <div class="page-heading-row">
                     <div>
-                        <div class="eyebrow"><span class="eyebrow-line"></span> YOUR STORE AT A GLANCE</div>
                         <h1 id="page-title">Dashboard</h1>
                         <p class="page-description" id="page-description">A clear view of your grocery delivery operations.</p>
-                    </div>
-                    <div class="health-pill is-checking" id="health-status" role="status" aria-live="polite">
-                        <span class="health-dot" aria-hidden="true"></span><span data-health-text>Checking backend</span>
                     </div>
                 </div>
 
                 <section class="dashboard-view" data-page="dashboard" aria-labelledby="overview-title">
-                    <div class="section-heading stats-heading"><div><h2 id="overview-title">Overview</h2><p>Live product, customer, order and stock totals from FreshMart.</p></div><div class="dashboard-heading-actions"><span class="data-source-label" id="dashboard-source-status"><span class="source-dot"></span> Loading database overview</span><button class="secondary-button" id="refresh-dashboard-button" type="button">Refresh</button></div></div>
+                    <div class="section-heading stats-heading"><div><h2 id="overview-title">Overview</h2></div><div class="dashboard-heading-actions"><button class="secondary-button" id="refresh-dashboard-button" type="button">Refresh</button></div></div>
                     <div class="dashboard-feedback" id="dashboard-feedback" role="status" aria-live="polite" hidden></div>
 
                     <div class="stats-grid">
@@ -116,7 +103,7 @@
                         <section class="panel recent-panel" aria-labelledby="recent-orders-title">
                             <div class="panel-header"><div><h2 id="recent-orders-title">Recent orders</h2><p id="dashboard-recent-status-summary">Latest activity across your store</p></div><span class="panel-count" id="dashboard-recent-count">Loading…</span></div>
                             <div class="table-wrap">
-                                <table>
+                                <table class="recent-orders-table">
                                     <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Amount</th></tr></thead>
                                     <tbody id="dashboard-recent-orders-body"><tr><td colspan="5"><div class="empty-state table-empty"><strong>Loading recent orders…</strong></div></td></tr></tbody>
                                 </table>
@@ -136,7 +123,7 @@
                     </div>
 
                     <section class="panel inventory-panel" aria-labelledby="inventory-title">
-                        <div class="panel-header"><div><h2 id="inventory-title">Inventory overview</h2><p>Stock availability across your catalogue</p></div><span class="inventory-unavailable" id="dashboard-inventory-status"><span class="status-dot muted"></span> Loading inventory…</span></div>
+                        <div class="panel-header"><div><h2 id="inventory-title">Inventory overview</h2><p>Stock availability across your catalogue</p></div></div>
                         <div class="inventory-grid" id="dashboard-inventory-summary" aria-live="polite" aria-busy="true">
                             <article class="inventory-metric"><span>In-stock products</span><strong id="dashboard-in-stock">—</strong></article>
                             <article class="inventory-metric"><span>Low-stock products</span><strong id="dashboard-low-stock">—</strong></article>
@@ -144,12 +131,12 @@
                             <article class="inventory-metric"><span>Total units on hand</span><strong id="dashboard-total-units">—</strong></article>
                         </div>
                     </section>
-                    <footer class="page-footer"><span>FreshMart Grocery Delivery System</span><span>Local workspace <i class="footer-dot" aria-hidden="true"></i></span></footer>
+                    <footer class="page-footer"><span>FreshMart Grocery Delivery System</span></footer>
                 </section>
 
                 <section class="products-view" data-page="products" aria-labelledby="products-title" hidden>
                     <div class="products-heading">
-                        <div><h2 id="products-title">Product catalogue</h2><p>Manage product details and stock availability.</p></div>
+                        <div><h2 id="products-title">Product catalogue</h2></div>
                         <button class="primary-button" type="button" data-add-product>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                             Add product
@@ -190,8 +177,7 @@
 
                 <section class="catalogue-view" data-page="catalogue" aria-labelledby="catalogue-title" hidden>
                     <div class="products-heading shop-heading">
-                        <div><h2 id="catalogue-title">Shop the catalogue</h2><p>Browse FreshMart products and prepare your cart.</p></div>
-                        <span class="catalogue-source"><span class="source-dot"></span> Live product availability</span>
+                        <div><h2 id="catalogue-title">Shop the catalogue</h2></div>
                     </div>
                     <div class="shop-layout">
                         <section class="panel catalogue-panel" aria-label="Product catalogue">
@@ -237,7 +223,7 @@
 
                 <section class="customers-view" data-page="customers" aria-labelledby="customers-title" hidden>
                     <div class="products-heading">
-                        <div><h2 id="customers-title">Customer accounts</h2><p>Register and maintain customer contact and delivery details.</p></div>
+                        <div><h2 id="customers-title">Customer accounts</h2></div>
                         <button class="primary-button" type="button" data-add-customer>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                             Register customer
@@ -268,7 +254,7 @@
 
                 <section class="orders-view" data-page="orders" aria-labelledby="orders-title" hidden>
                     <div class="products-heading">
-                        <div><h2 id="orders-title">Order management</h2><p>Review orders and advance them through the permitted lifecycle.</p></div>
+                        <div><h2 id="orders-title">Order management</h2></div>
                         <button class="icon-button refresh-button" type="button" aria-label="Refresh orders" title="Refresh orders" data-refresh-orders>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
                         </button>
@@ -295,7 +281,7 @@
 
                 <section class="notifications-view" data-page="notifications" aria-labelledby="notifications-title" hidden>
                     <div class="products-heading">
-                        <div><h2 id="notifications-title">Customer notifications</h2><p>Order status updates for the selected customer account.</p></div>
+                        <div><h2 id="notifications-title">Customer notifications</h2></div>
                         <button class="icon-button refresh-button" type="button" aria-label="Refresh notifications" title="Refresh notifications" data-refresh-notifications>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg>
                         </button>
