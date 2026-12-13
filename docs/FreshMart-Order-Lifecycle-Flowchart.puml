@@ -1,0 +1,146 @@
+@startuml FreshMartOrderLifecycleFlowchart
+title FreshMart — Order Lifecycle, Cancellation and Inventory Restoration
+
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F7FAF7
+  BorderColor #497356
+  FontColor #24362A
+  DiamondBackgroundColor #FFF8E8
+  DiamondBorderColor #B98A32
+  StartColor #34794A
+  EndColor #34794A
+}
+skinparam partition {
+  BorderColor #8A9A8D
+  FontColor #34483A
+}
+
+start
+
+partition "Customer / Administrator API" {
+  :Request status transition or customer cancellation;
+  :Provide order ID and, for cancellation, customer ID;
+}
+
+partition "K2703107OrderLifecycleService" {
+  :Set auto-commit false — begin transaction;
+  :K2703107OrderRepository.findById(orderId);
+  if (Order exists?) then (yes)
+  else (no)
+    :Rollback transaction;
+    :Return order-not-found error;
+    stop
+  endif
+
+  if (Customer cancellation request?) then (yes)
+    if (Requesting customer owns order?) then (yes)
+    else (no)
+      :Rollback transaction;
+      :Reject cancellation; no stock is restored;
+      stop
+    endif
+  else (status update)
+  endif
+
+  :K2703107Order.transitionTo(requestedStatus)\nasks the current State to validate the transition;
+
+  if (Current state is PLACED?) then (yes)
+    if (Requested state is OUT_FOR_DELIVERY?) then (yes)
+      :Allow PLACED → OUT_FOR_DELIVERY;\nno inventory restoration;
+    else (no)
+      if (Requested state is CANCELLED?) then (yes)
+        :Allow PLACED → CANCELLED;
+        :Mark eligible for reserved-stock restoration;
+      else (no)
+        :Rollback transaction;
+        :Reject invalid transition; no stock is restored;
+        stop
+      endif
+    endif
+  else (no)
+    if (Current state is OUT_FOR_DELIVERY?) then (yes)
+      if (Requested state is DELIVERED?) then (yes)
+        :Allow OUT_FOR_DELIVERY → DELIVERED;\nno inventory restoration;
+      else (no)
+        :Rollback transaction;
+        :Reject invalid transition, including cancellation\nafter dispatch; no stock is restored;
+        stop
+      endif
+    else (terminal state)
+      :Rollback transaction;
+      :Reject transition from DELIVERED or CANCELLED;
+      stop
+    endif
+  endif
+
+  :K2703107OrderRepository.updateOrderStatus(orderId,\nexpected old status, new status);
+  if (Conditional status update affects one row?) then (yes)
+  else (no — concurrent change)
+    :Rollback transaction;
+    :Reject stale transition; no inventory restoration persists;
+    stop
+  endif
+}
+
+partition "K2703107ProductRepository — cancellation only" {
+  if (Eligible PLACED → CANCELLED?) then (yes)
+    :Read order item product IDs and quantities;\ncombine quantities for repeated product IDs;
+    :Atomically add reserved quantities to each product;
+    if (Every product exists and quantity remains\nwithin supported inventory range?) then (yes)
+      :If prior status was OUT_OF_STOCK, set IN_STOCK\nwhen restored quantity is positive; otherwise preserve status;
+    else (no)
+      :Rollback transaction;
+      :Reject cancellation; order status, inventory\nand notification writes are rolled back;
+      stop
+    endif
+  else (no)
+    :Skip stock restoration;
+  endif
+}
+
+partition "K2703107NotificationRepository / SQLite" {
+  :Create status-change event and persist notification\nin the same transaction as the status update;
+  if (Notification persistence succeeds?) then (yes)
+    :Commit status, inventory restoration if eligible,\nand notification together;
+  else (no)
+    :Rollback transaction;
+    :No status change, stock restoration or notification persists;
+    stop
+  endif
+}
+
+partition "Observer / API" {
+  :After commit, publish event through\nK2703107OrderStatusSubject;
+  if (Observer dispatch succeeds?) then (yes)
+    :K2703107CustomerNotificationObserver receives event;
+    :Return successful status response;
+  else (no)
+    :Report observer-delivery failure; committed status,\nstock and notification remain committed;
+  endif
+}
+
+stop
+
+note right
+  State transitions:
+    PLACED → OUT_FOR_DELIVERY
+    PLACED → CANCELLED
+    OUT_FOR_DELIVERY → DELIVERED
+    DELIVERED and CANCELLED are terminal.
+  K2703107Order.transitionTo selects the matching State class;
+  K2703107PlacedOrderState, K2703107OutForDeliveryOrderState,
+  K2703107DeliveredOrderState and K2703107CancelledOrderState
+  allow or reject each transition.
+
+  Inventory is restored only after the conditional status update
+  succeeds for PLACED → CANCELLED. Restoration and notification
+  persistence share the status transaction. The Observer event
+  is published only after commit.
+
+  Stock status uses the existing rule: an OUT_OF_STOCK product
+  becomes IN_STOCK when restored quantity is positive. No LOW_STOCK
+  threshold is defined or calculated here.
+end note
+
+@enduml

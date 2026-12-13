@@ -1,0 +1,139 @@
+@startuml FreshMartOrderPlacementFlowchart
+title FreshMart — Customer Order Placement and Invoice Generation
+
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F7FAF7
+  BorderColor #497356
+  FontColor #24362A
+  DiamondBackgroundColor #FFF8E8
+  DiamondBorderColor #B98A32
+  StartColor #34794A
+  EndColor #34794A
+}
+skinparam partition {
+  BorderColor #8A9A8D
+  FontColor #34483A
+}
+
+start
+
+partition "Customer / Frontend" {
+  :Select a registered customer;
+  :Select catalogue products and quantities;
+  :Enter delivery date and time slot;
+  :Request checkout quote\nPOST /api/orders/quote;
+}
+
+partition "K2703107OrderApiHandler" {
+  :Parse request and validate required fields,\ncustomer ID, item data, positive quantities,\nISO delivery date and time slot;
+  :Look up customer and each requested product;
+  if (Request valid, customer exists, and products\nare orderable?) then (yes)
+  else (no)
+    :Return 400 for invalid fields, 404 for missing\ncustomer/product, or 409 for unavailable product;
+    stop
+  endif
+}
+
+partition "K2703107OrderBuilder" {
+  :Add selected items; build() rechecks persisted\ncustomer, non-empty order, positive quantities,\nfuture delivery date, time slot, availability and\naggregate quantities against available stock;
+  if (Builder validations pass?) then (yes)
+    :Build immutable order with status PLACED;
+  else (no)
+    :Return validation error for missing data, invalid\ndate/time, unavailable product, or insufficient stock;
+    stop
+  endif
+}
+
+partition "Quote preview — no transaction" {
+  :quoteOrder() rebuilds and revalidates current data;
+  :PricingService / PricingContext calculate category\nsubtotals and combined total, then select applicable\nminimum order value and delivery fee;
+  if (Minimum order requirement met?) then (yes)
+  else (no)
+    :Return HTTP 400 minimum-order error;
+    stop
+  endif
+  :When total exceeds LKR 10,000, apply discounts per\ncategory; calculate tax per category on post-discount\nsubtotals;
+  :Return pricing breakdown to checkout;
+}
+
+partition "Customer / Frontend" {
+  :Display quote and wait for customer confirmation;
+  :Submit final order\nPOST /api/orders;
+}
+
+partition "K2703107OrderApiHandler / K2703107OrderBuilder" {
+  :Parse final POST and repeat customer/product checks\nand Builder validation for availability, quantities,\ndelivery date, time slot and non-empty order;
+}
+
+partition "K2703107OrderPlacementService — one JDBC connection" {
+  :Set auto-commit false — begin transaction;
+  :Rebuild with current database data; recheck customer,\nfuture date, time slot, product availability and stock;\nrecalculate pricing and enforce the minimum order;
+  if (Current data, stock and minimum valid?) then (yes)
+  else (no)
+    :Rollback transaction;
+    :Return validation, stock or minimum-order error;\nno order, stock deduction, invoice or notification persists;
+    stop
+  endif
+
+  :Conditionally deduct stock only when IN_STOCK with\nsufficient quantity; mark OUT_OF_STOCK at zero;
+  if (Every stock deduction succeeds?) then (yes)
+  else (no)
+    :Rollback transaction;
+    :Return HTTP 409 stock-changed error;
+    stop
+  endif
+
+  :K2703107OrderRepository saves order and order items;
+  :Reload saved order; InvoiceService.generate()\nrecalculates Strategy pricing from saved snapshots;
+}
+
+partition "K2703107InvoiceService / Decorator" {
+  :Apply decorators in order: base total → discount\n→ delivery fee → tax; create customer, product and\npricing snapshots for the invoice;
+}
+
+partition "Repositories — same transaction" {
+  :K2703107InvoiceRepository saves invoice and snapshots;
+  :Create initial PLACED event; NotificationRepository\npersists its notification in the same transaction;
+  if (Order, stock, invoice and notification writes succeed?) then (yes)
+    :Commit transaction;
+  else (no)
+    :Rollback transaction;
+    :Return database error; none of the transaction\nwrites remain committed;
+    stop
+  endif
+}
+
+partition "Observer / API / Frontend" {
+  :After commit, K2703107OrderStatusSubject\npublishes the PLACED event;
+  if (Observer dispatch succeeds?) then (yes)
+    :K2703107CustomerNotificationObserver receives event;
+  else (no)
+    :Order is already committed; API reports\nobserver delivery failure without rollback;
+    stop
+  endif
+  :API returns HTTP 201 with saved order and pricing;
+  :Frontend shows order-placed success and refreshes\norders and customer notifications;
+  :Invoice is already persisted; View Invoice later\nrequests GET /api/orders/{id}/invoice;
+}
+
+stop
+
+note right
+  Builder: K2703107OrderBuilder constructs and validates the order.
+  Strategy: K2703107PricingContext selects the category strategies.
+  Strategies: K2703107VegetablesPricingStrategy,
+  K2703107FruitsPricingStrategy, K2703107DairyPricingStrategy,
+  K2703107HouseholdEssentialsPricingStrategy.
+  Decorator: K2703107InvoiceService wraps Base → Discount → Delivery fee → Tax
+  using K2703107InvoiceDiscountDecorator,
+  K2703107InvoiceDeliveryFeeDecorator and K2703107InvoiceTaxDecorator.
+  Observer: the notification row is persisted inside the transaction;
+  the event is published only after commit.
+
+  Current mixed-category implementation assumption:
+  use the highest category minimum and one highest category delivery fee;
+  calculate discounts and taxes separately for each category.
+end note
+
+@enduml

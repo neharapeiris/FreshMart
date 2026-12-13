@@ -1,0 +1,470 @@
+@startuml FreshMartClassDiagram
+title FreshMart Grocery Delivery System - Implemented Class Structure
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+hide empty members
+left to right direction
+skinparam nodesep 10
+skinparam ranksep 18
+skinparam linetype ortho
+
+package "Application entry point" {
+  class Main {
+    +main(args): void
+  }
+}
+
+package "Configuration" {
+  class K2703107DatabaseConfig {
+    +getConnection(): Connection
+  }
+  class K2703107DatabaseInitializer {
+    +initialize(): void
+  }
+}
+
+package "HTTP API" {
+  class K2703107HttpServer {
+    +start(): void
+    +applicationUrl(): String
+    +close(): void
+  }
+  class K2703107ProductApiHandler {
+    +handle(exchange): void
+  }
+  class K2703107CatalogueApiHandler {
+    +handle(exchange): void
+  }
+  class K2703107CustomerApiHandler {
+    +handle(exchange): void
+  }
+  class K2703107OrderApiHandler {
+    +handle(exchange): void
+  }
+  class K2703107InvoiceApiHandler {
+    +handle(exchange): void
+  }
+  class K2703107OrderApiResponse <<record>> {
+    order: K2703107Order
+    pricing: K2703107PricingBreakdown
+    +from(order): K2703107OrderApiResponse
+  }
+}
+
+' External types are kept outside the coursework package hierarchy.
+package "External JDK / libraries" <<External>> {
+  interface HttpHandler
+  class HttpServer
+  class HttpExchange
+  class Connection
+  class Gson
+  note right of Gson
+    Other external signature types include AutoCloseable, BigDecimal,
+    LocalDate, LocalDateTime, Instant, Clock, SQLException, Path,
+    Optional, List, Map, and collection/stream types.
+  end note
+}
+
+package "Services" {
+  class K2703107ProductCatalogue {
+    +requireAvailableForOrder(productId): K2703107Product
+  }
+  class K2703107OrderPlacementService {
+    -connection: Connection
+    -customerRepository: K2703107CustomerRepository
+    -productRepository: K2703107ProductRepository
+    -productCatalogue: K2703107ProductCatalogue
+    -orderRepository: K2703107OrderRepository
+    -invoiceRepository: K2703107InvoiceRepository
+    -notificationRepository: K2703107NotificationRepository
+    -pricingService: K2703107PricingService
+    -invoiceService: K2703107InvoiceService
+    -statusSubject: K2703107OrderStatusSubject
+    -customerNotificationObserver: K2703107CustomerNotificationObserver
+    +quoteOrder(order): K2703107PricingBreakdown
+    +placeOrder(order): long
+    +registerObserver(observer): boolean
+    +unregisterObserver(observer): boolean
+  }
+  class K2703107OrderLifecycleService {
+    -connection: Connection
+    -orderRepository: K2703107OrderRepository
+    -productRepository: K2703107ProductRepository
+    -notificationRepository: K2703107NotificationRepository
+    -statusSubject: K2703107OrderStatusSubject
+    -customerNotificationObserver: K2703107CustomerNotificationObserver
+    +transitionOrderStatus(orderId, status): K2703107Order
+    +cancelOrder(orderId, customerId): K2703107Order
+    +getNotificationsForCustomer(customerId): List
+  }
+  class K2703107PricingService {
+    +calculate(order): K2703107PricingBreakdown
+  }
+  class K2703107InvoiceService {
+    +generate(order): K2703107Invoice
+  }
+}
+
+package "Repositories" {
+  class K2703107ProductRepository {
+    +addProduct(product): void
+    +updateProduct(product): boolean
+    +removeProduct(productId): boolean
+    +findById(productId): Optional
+    +findAll(): List
+    +search(query): List
+    +findByCategory(category): List
+    +updateStock(productId, quantity, status): boolean
+    +deductAvailableStock(productId, quantity): boolean
+    +restoreStock(productId, quantity): boolean
+  }
+  class K2703107CustomerRepository {
+    +registerCustomer(customer): K2703107Customer
+    +findById(customerId): Optional
+    +search(query): List
+    +updateCustomer(customer): boolean
+    +removeCustomer(customerId): boolean
+    +listCustomers(): List
+  }
+  class K2703107OrderRepository {
+    +saveOrder(order): long
+    +findById(orderId): Optional
+    +listOrdersByCustomerId(customerId): List
+    +updateOrderStatus(id, oldStatus, newStatus): boolean
+  }
+  class K2703107InvoiceRepository {
+    +save(invoice): long
+    +findById(invoiceId): Optional
+    +findByOrderId(orderId): Optional
+    +listByCustomerId(customerId): List
+  }
+  class K2703107NotificationRepository {
+    +saveNotification(event): void
+    +findByCustomerId(customerId): List
+  }
+}
+
+package "Domain models" {
+  class K2703107Product <<record>> {
+    productId: String
+    productName: String
+    category: K2703107ProductCategory
+    unitPrice: BigDecimal
+    stockQuantity: int
+    stockStatus: K2703107StockStatus
+  }
+  class K2703107Customer <<record>> {
+    customerId: long
+    nic: String
+    fullName: String
+    contactNumber: String
+    deliveryAddress: String
+    email: String
+  }
+  class K2703107Order {
+    orderId: long
+    customer: K2703107Customer
+    items: List<K2703107OrderItem>
+    deliveryDate: LocalDate
+    deliveryTimeSlot: String
+    status: K2703107OrderStatus
+    orderDate: LocalDateTime
+    +customer(): K2703107Customer
+    +items(): List<K2703107OrderItem>
+    +transitionTo(status): K2703107Order
+  }
+  class K2703107OrderBuilder {
+    +customer(customer): K2703107OrderBuilder
+    +addProduct(product, quantity): K2703107OrderBuilder
+    +deliveryDate(date): K2703107OrderBuilder
+    +deliveryTimeSlot(slot): K2703107OrderBuilder
+    +build(): K2703107Order
+  }
+  class K2703107OrderItem <<record>> {
+    productId: String
+    productName: String
+    category: K2703107ProductCategory
+    unitPrice: BigDecimal
+    quantity: int
+  }
+  class K2703107Invoice <<record>> {
+    invoiceId: long
+    invoiceNumber: String
+    invoiceDate: LocalDateTime
+    orderId: long
+    customerId: long
+    customerNic: String
+    customerName: String
+    customerContact: String
+    deliveryAddress: String
+    customerEmail: String
+    items: List<K2703107InvoiceItem>
+    categoryAmounts: List<K2703107InvoiceCategoryAmount>
+    productTotal: BigDecimal
+    discountAmount: BigDecimal
+    deliveryFee: BigDecimal
+    taxAmount: BigDecimal
+    minimumOrderValue: BigDecimal
+    finalAmount: BigDecimal
+  }
+  class K2703107InvoiceItem <<record>> {
+    productId: String
+    productName: String
+    category: K2703107ProductCategory
+    unitPrice: BigDecimal
+    quantity: int
+    productSubtotal: BigDecimal
+  }
+  class K2703107InvoiceCategoryAmount <<record>> {
+    category: K2703107ProductCategory
+    productTotal: BigDecimal
+    discountAmount: BigDecimal
+    taxAmount: BigDecimal
+  }
+  class K2703107CustomerNotification <<record>> {
+    notificationId: long
+    orderId: long
+    customerId: long
+    previousStatus: K2703107OrderStatus
+    newStatus: K2703107OrderStatus
+    changedAt: Instant
+    message: String
+  }
+  class K2703107OrderStatusChangeEvent <<record>> {
+    orderId: long
+    customerId: long
+    previousStatus: K2703107OrderStatus
+    newStatus: K2703107OrderStatus
+    changedAt: Instant
+  }
+  enum K2703107ProductCategory
+  enum K2703107StockStatus
+  enum K2703107OrderStatus
+}
+
+package "Observer pattern" {
+  interface K2703107OrderStatusObserver {
+    +onOrderStatusChanged(event): void
+  }
+  class K2703107OrderStatusSubject {
+    +registerObserver(observer): boolean
+    +unregisterObserver(observer): boolean
+    +notifyObservers(event): void
+  }
+  class K2703107CustomerNotificationObserver {
+    +onOrderStatusChanged(event): void
+    +receivedEvents(): List
+    +receivedEventsForCustomer(customerId): List
+  }
+  class K2703107ObserverDispatchException {
+    +failedObserverCount(): int
+  }
+}
+
+package "State pattern" {
+  interface K2703107OrderState {
+    +status(): K2703107OrderStatus
+    +transitionTo(status): K2703107OrderStatus
+  }
+  class K2703107PlacedOrderState
+  class K2703107OutForDeliveryOrderState
+  class K2703107DeliveredOrderState
+  class K2703107CancelledOrderState
+}
+
+package "Strategy pattern" {
+  interface K2703107PricingStrategy {
+    +category(): K2703107ProductCategory
+    +deliveryFee(): BigDecimal
+    +minimumOrderValue(): BigDecimal
+    +discountRate(): BigDecimal
+    +taxRate(): BigDecimal
+  }
+  class K2703107PricingContext {
+    +strategyFor(category): K2703107PricingStrategy
+  }
+  class K2703107PricingBreakdown <<record>> {
+    productTotalsByCategory: Map
+    productTotal: BigDecimal
+    discountsByCategory: Map
+    discountTotal: BigDecimal
+    deliveryFee: BigDecimal
+    taxesByCategory: Map
+    taxTotal: BigDecimal
+    minimumOrderValue: BigDecimal
+  }
+  class K2703107VegetablesPricingStrategy
+  class K2703107FruitsPricingStrategy
+  class K2703107DairyPricingStrategy
+  class K2703107HouseholdEssentialsPricingStrategy
+}
+
+package "Decorator pattern" {
+  interface K2703107InvoiceCalculation {
+    +amountPayable(): BigDecimal
+  }
+  class K2703107BaseInvoiceCalculation {
+    +amountPayable(): BigDecimal
+  }
+  abstract class K2703107InvoiceAmountDecorator {
+    -wrapped: K2703107InvoiceCalculation
+    +amountPayable(): BigDecimal
+  }
+  class K2703107InvoiceDiscountDecorator
+  class K2703107InvoiceDeliveryFeeDecorator
+  class K2703107InvoiceTaxDecorator
+}
+
+' Startup, routing, and endpoint handlers.
+Main ..> K2703107DatabaseInitializer : initializes
+Main ..> K2703107HttpServer : starts
+K2703107DatabaseInitializer ..> K2703107DatabaseConfig : opens SQLite connection
+K2703107HttpServer ..> K2703107ProductApiHandler : routes /api/products
+K2703107HttpServer ..> K2703107CatalogueApiHandler : routes /api/catalogue
+K2703107HttpServer ..> K2703107CustomerApiHandler : routes /api/customers
+K2703107HttpServer ..> K2703107OrderApiHandler : routes /api/orders
+K2703107HttpServer ..> K2703107InvoiceApiHandler : routes /api/invoices
+K2703107HttpServer ..> HttpServer : creates and starts
+K2703107HttpServer ..> HttpExchange : handles requests
+K2703107HttpServer ..> Gson : health JSON
+HttpHandler <|.. K2703107ProductApiHandler
+HttpHandler <|.. K2703107CatalogueApiHandler
+HttpHandler <|.. K2703107CustomerApiHandler
+HttpHandler <|.. K2703107OrderApiHandler
+HttpHandler <|.. K2703107InvoiceApiHandler
+
+' HTTP handlers call application services and repositories.
+K2703107ProductApiHandler ..> K2703107ProductRepository
+K2703107ProductApiHandler ..> K2703107ProductCatalogue : constructs for validation
+K2703107CatalogueApiHandler ..> K2703107ProductCatalogue
+K2703107CustomerApiHandler ..> K2703107CustomerRepository
+K2703107CustomerApiHandler ..> K2703107InvoiceRepository
+K2703107CustomerApiHandler ..> K2703107NotificationRepository : GET customer notifications
+K2703107OrderApiHandler ..> K2703107OrderBuilder
+K2703107OrderApiHandler ..> K2703107OrderPlacementService
+K2703107OrderApiHandler ..> K2703107OrderLifecycleService
+K2703107OrderApiHandler ..> K2703107OrderRepository
+K2703107InvoiceApiHandler ..> K2703107InvoiceRepository
+note right of K2703107CustomerApiHandler
+  Customer order history, invoice history and notifications also use
+  OrderRepository, InvoiceRepository and NotificationRepository.
+end note
+note right of K2703107OrderApiHandler
+  For request validation the handler also reads CustomerRepository and
+  ProductRepository, uses ProductCatalogue, and builds orders with OrderBuilder.
+end note
+
+' Domain and service relationships.
+K2703107ProductCatalogue --> K2703107ProductRepository
+note right of K2703107ProductRepository
+  All repository classes obtain SQLite connections through
+  K2703107DatabaseConfig; transaction services inject a shared connection.
+end note
+K2703107DatabaseConfig ..> Connection : opens SQLite connection
+K2703107OrderBuilder ..> K2703107CustomerRepository
+K2703107OrderBuilder ..> K2703107ProductCatalogue
+K2703107OrderBuilder ..> K2703107Order
+K2703107Order "1" *-- "1..*" K2703107OrderItem
+K2703107Order "*" --> "1" K2703107Customer
+K2703107OrderItem ..> K2703107Product : captures product snapshot
+K2703107InvoiceItem ..> K2703107OrderItem : created from saved order item
+K2703107OrderLifecycleService --> K2703107ProductRepository : restores reserved stock on cancellation
+note right of K2703107OrderLifecycleService
+  On PLACED -> CANCELLED, a successful conditional status update
+  is followed by reserved-stock restoration through ProductRepository.
+  Status, stock and notification writes commit together; the event is
+  published by OrderStatusSubject only after commit.
+end note
+K2703107PricingService --> K2703107PricingContext
+K2703107PricingService ..> K2703107PricingBreakdown
+K2703107InvoiceService --> K2703107PricingService
+K2703107InvoiceService ..> K2703107InvoiceCalculation : composes decorators
+K2703107InvoiceService ..> K2703107Invoice : creates snapshot
+K2703107InvoiceService ..> K2703107InvoiceItem : snapshots order items
+K2703107InvoiceService ..> K2703107InvoiceCategoryAmount : creates category totals
+K2703107Invoice "1" *-- "1..*" K2703107InvoiceItem
+K2703107Invoice "1" *-- "1..*" K2703107InvoiceCategoryAmount
+
+' Strategy pattern.
+K2703107PricingStrategy <|.. K2703107VegetablesPricingStrategy
+K2703107PricingStrategy <|.. K2703107FruitsPricingStrategy
+K2703107PricingStrategy <|.. K2703107DairyPricingStrategy
+K2703107PricingStrategy <|.. K2703107HouseholdEssentialsPricingStrategy
+K2703107PricingContext o-- "1..*" K2703107PricingStrategy
+note right of K2703107PricingContext
+  STRATEGY: PricingContext selects the category strategy
+  used by PricingService for category-specific pricing.
+end note
+
+' State pattern. Order selects and applies a state during transitionTo.
+K2703107Order ..> K2703107OrderState
+K2703107OrderState <|.. K2703107PlacedOrderState
+K2703107OrderState <|.. K2703107OutForDeliveryOrderState
+K2703107OrderState <|.. K2703107DeliveredOrderState
+K2703107OrderState <|.. K2703107CancelledOrderState
+K2703107OrderState ..> K2703107OrderStatus
+note right of K2703107OrderState
+  STATE transitions verified in the implementation:
+  PLACED -> OUT_FOR_DELIVERY
+  PLACED -> CANCELLED
+  OUT_FOR_DELIVERY -> DELIVERED
+  DELIVERED and CANCELLED are terminal states.
+end note
+
+' Observer pattern.
+K2703107OrderStatusSubject o-- "0..*" K2703107OrderStatusObserver
+K2703107OrderStatusObserver <|.. K2703107CustomerNotificationObserver
+K2703107OrderStatusSubject ..> K2703107OrderStatusChangeEvent
+K2703107OrderStatusSubject ..> K2703107ObserverDispatchException : reports post-commit failures
+K2703107CustomerNotificationObserver ..> K2703107OrderStatusChangeEvent
+K2703107OrderApiHandler ..> K2703107ObserverDispatchException : handles dispatch failures
+K2703107NotificationRepository ..> K2703107OrderStatusChangeEvent
+K2703107NotificationRepository ..> K2703107CustomerNotification
+note right of K2703107OrderStatusSubject
+  OBSERVER: OrderPlacementService and OrderLifecycleService
+  persist each status notification in the same transaction as
+  its order change, then publish the event after commit.
+  Initial placement has no previous status; previousStatus is null.
+end note
+
+' Decorator pattern used when composing invoice payable amount.
+K2703107InvoiceCalculation <|.. K2703107BaseInvoiceCalculation
+K2703107InvoiceCalculation <|.. K2703107InvoiceAmountDecorator
+K2703107InvoiceAmountDecorator <|-- K2703107InvoiceDiscountDecorator
+K2703107InvoiceAmountDecorator <|-- K2703107InvoiceDeliveryFeeDecorator
+K2703107InvoiceAmountDecorator <|-- K2703107InvoiceTaxDecorator
+K2703107InvoiceAmountDecorator o--> K2703107InvoiceCalculation : wraps
+note right of K2703107InvoiceService
+  DECORATOR wrapping order in InvoiceService:
+  Base product total
+    -> Discount
+    -> Delivery fee
+    -> Tax
+    -> final amountPayable()
+end note
+
+note top of K2703107OrderBuilder
+  BUILDER: OrderBuilder validates and constructs an Order
+  from its customer, items, and delivery details.
+end note
+
+' Shared domain enumerations.
+K2703107Product --> K2703107ProductCategory
+K2703107Product --> K2703107StockStatus
+K2703107Order --> K2703107OrderStatus
+K2703107OrderItem --> K2703107ProductCategory
+K2703107InvoiceCategoryAmount --> K2703107ProductCategory
+K2703107InvoiceItem --> K2703107ProductCategory
+K2703107OrderStatusChangeEvent --> K2703107OrderStatus
+
+note bottom of K2703107OrderApiHandler
+  HTTP handlers serve the controller role in this built-in HttpServer architecture.
+  No separate controller package is used by the implementation.
+end note
+
+note bottom of K2703107Product
+  JDK and library types used in this model are shown or listed in
+  the separate External JDK / libraries package.
+end note
+
+@enduml
